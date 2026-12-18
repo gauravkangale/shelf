@@ -1,9 +1,9 @@
 <div align="center">
-  <img src=".github/assets/readme-header.svg" alt="Shelf project header" width="100%" />
+  <img src=".github/assets/readme-header.svg" alt="Main-street bookshop at dusk" width="100%" />
   <h1>Shelf</h1>
   <p>A browser home for books, bookmarks, notes, and focused reading sessions.</p>
-  <p><code>React · Vite · Express · SQLite</code></p>
-  <p><a href="#overview">Overview</a> · <a href="#getting-started">Quick start</a> · <a href="https://shelf-books.web.app/#home">Live demo</a> · <a href="#architecture">Architecture</a></p>
+  <p><sub>React · Vite · Express · SQLite</sub></p>
+  <p><a href="#overview">Overview</a> &nbsp;·&nbsp; <a href="#getting-started">Quick start</a> &nbsp;·&nbsp; <a href="https://shelf-books.web.app/#home">Live demo</a> &nbsp;·&nbsp; <a href="#architecture">Architecture</a></p>
 </div>
 
 ---
