@@ -1,47 +1,18 @@
 <div align="center">
-<div align="center">
-
-<h1 style="margin:0; color:#4F6D52; font-family:'Playfair Display', Georgia, serif; font-size:64px; font-weight:700; letter-spacing:8px; text-transform:uppercase; text-shadow:1px 1px 3px rgba(0,0,0,.08);">
-  SHELF
-</h1>
-
-<p style="margin:12px 0 26px; color:#6B7A5B; font-size:18px; font-family:Georgia, serif; font-style:italic; letter-spacing:1px;">
-  A Minimal Digital Library Experience
-</p>
-
-<p>
-  <a href="https://shelf-books.web.app/#home">
-    <img src="https://img.shields.io/badge/Live%20Website-A3B18A?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Website">
-  </a>
-</p>
-</div>
-
-<p style="color: #A98F5C; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; font-size: 13px; letter-spacing: 8px; text-transform: uppercase; margin-top: 6px;">Your Personal Reading Dashboard</p>
-
-<br />
-
-<img src="./public/home.png" alt="Shelf — stacked books in warm light" width="50%" style="border-radius: 18px; max-height: 380px; object-fit: cover; box-shadow: 0 12px 32px rgba(62,78,57,0.18);" />
-
-<img src="https://api.iconify.design/lucide:library-big.svg?color=%233E4E39" width="40" height="40" />
-
-<br /><br />
-
-[![React](https://img.shields.io/badge/React-19-3E4E39?style=for-the-badge&logo=react&logoColor=white)](https://react.dev)
-[![Vite](https://img.shields.io/badge/Vite-8-3E4E39?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev)
-[![Firebase](https://img.shields.io/badge/Firebase-Hosting-A98F5C?style=for-the-badge&logo=firebase&logoColor=white)](https://firebase.google.com)
-[![Node.js](https://img.shields.io/badge/Node.js-Backend-3E4E39?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-A98F5C?style=for-the-badge)](LICENSE)
-
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-weight: 400; font-style: italic; font-size: 24px; line-height: 1.5; max-width: 640px; margin: 28px auto 0;">A beautifully crafted personal homepage that doubles as your reading life command center.</h3>
-<p style="color: #8B9483; font-family: Georgia, serif; font-size: 13px; letter-spacing: 2px; margin-top: 14px;">TRACK BOOKS &nbsp;·&nbsp; TAKE NOTES &nbsp;·&nbsp; MANAGE BOOKMARKS &nbsp;·&nbsp; CONNECT WITH READERS &nbsp;·&nbsp; STAY FOCUSED</p>
-
-<br />
-
-[Visit](https://shelf-books.web.app/#home) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Getting Started](#getting-started) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Theming](#theming)
-
+  <img src=".github/assets/readme-header.svg" alt="Shelf project header" width="100%" />
+  <h1>Shelf</h1>
+  <p>A browser home for books, bookmarks, notes, and focused reading sessions.</p>
+  <p><code>React · Vite · Express · SQLite</code></p>
+  <p><a href="#overview">Overview</a> · <a href="#getting-started">Quick start</a> · <a href="https://shelf-books.web.app/#home">Live demo</a> · <a href="#architecture">Architecture</a></p>
 </div>
 
 ---
+
+## Overview
+
+Shelf brings books, bookmarks, daily notes, and a reading timer into one browser workspace. React renders the interface; Express and SQLite support the account and synced-data features.
+
+<div align="center"><img src="public/home.png" alt="Shelf reading workspace" width="58%" /></div>
 
 <h2 id="features" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 30px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:sparkles.svg?color=%23A98F5C" width="24" height="24" align="center" /> Features</h2>
 
@@ -125,7 +96,7 @@ shelf/
 <h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">1. Clone and Install</h3>
 
 ```bash
-git clone https://github.com/your-username/shelf.git
+git clone https://github.com/gauravkangale/shelf.git
 cd shelf
 npm install
 cd server
