@@ -134,6 +134,7 @@ npm run dev
 | `npm run dev:server` | Node server with watch auto-reload |
 | `npm run build` | Production bundle to dist/ |
 | `npm run preview` | Preview production build locally |
+| `npm test` | Run the storage and utility regression tests |
 | `npm run lint` | Run ESLint across the codebase |
 
 <h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">5. Deploy to Firebase</h3>
