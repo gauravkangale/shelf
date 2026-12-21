@@ -15,9 +15,12 @@ export async function cachedFetch(url, options = {}, ttlMs = 20000, signal) {
 
   if (cached && !signal?.aborted) {
     fetch(url, { ...options, signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) cache.set(cacheKey, { data, expiresAt: Date.now() + ttlMs });
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cache.get(cacheKey) === cached) {
+          cache.set(cacheKey, { data, expiresAt: Date.now() + ttlMs });
+        }
       })
       .catch(() => {});
 
