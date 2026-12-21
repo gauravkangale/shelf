@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getScratchpadContent } from '../src/utils/scratchpadStore.js';
+import { getScratchpadContent, setScratchpadContent } from '../src/utils/scratchpadStore.js';
 
 const key = 'notebook-test';
 
@@ -83,3 +83,47 @@ test('restores the backup when IndexedDB cannot open', async (t) => {
   assert.equal(await getScratchpadContent(key), '<p>Backup note</p>');
   assert.equal(close.mock.callCount(), 0);
 });
+
+for (const aborted of [false, true]) {
+  test(`scratchpad write ${aborted ? 'keeps backup on abort' : 'waits for transaction commit'}`, async (t) => {
+    const close = t.mock.fn();
+    const backup = t.mock.fn();
+    const errorLog = t.mock.method(console, 'error', () => {});
+    let finishTransaction;
+    const ready = new Promise((resolve) => { finishTransaction = resolve; });
+    const transaction = {
+      error: aborted ? new Error('Write transaction failed') : null,
+      objectStore: () => ({
+        put(content, userKey) {
+          assert.equal(content, 'draft');
+          assert.equal(userKey, key);
+          const request = {};
+          queueMicrotask(() => {
+            request.onsuccess?.();
+            finishTransaction(transaction);
+          });
+          return request;
+        }
+      })
+    };
+    stubGlobal(t, 'localStorage', { setItem: backup });
+    stubGlobal(t, 'indexedDB', {
+      open() {
+        const request = {};
+        queueMicrotask(() => request.onsuccess({ target: {
+          result: { close, transaction: () => transaction }
+        } }));
+        return request;
+      }
+    });
+    const promise = setScratchpadContent(key, 'draft');
+    await ready;
+    assert.equal(close.mock.callCount(), 0);
+    assert.deepEqual(backup.mock.calls[0].arguments, [key, 'draft']);
+    if (aborted) transaction.onabort();
+    else transaction.oncomplete();
+    await promise;
+    assert.equal(close.mock.callCount(), 1);
+    assert.equal(errorLog.mock.callCount(), Number(aborted));
+  });
+}
