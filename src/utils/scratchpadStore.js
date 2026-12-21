@@ -54,20 +54,18 @@ export async function setScratchpadContent(userKey, content) {
     console.error('localStorage cache write failed:', e);
   }
 
+  let db;
   try {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    db = await getDB();
+    await new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.put(content, userKey);
-      request.onsuccess = () => {
-        resolve();
-      };
-      request.onerror = () => {
-        reject(request.error);
-      };
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error || new Error('Scratchpad write aborted'));
+      transaction.objectStore(STORE_NAME).put(content, userKey);
     });
   } catch (err) {
     console.error('Failed to save scratchpad content to IndexedDB:', err);
+  } finally {
+    db?.close();
   }
 }
