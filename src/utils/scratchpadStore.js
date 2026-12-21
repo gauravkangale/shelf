@@ -21,27 +21,28 @@ function getDB() {
 }
 
 export async function getScratchpadContent(userKey) {
+  let db;
   try {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    db = await getDB();
+    const content = await new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readonly');
       const store = transaction.objectStore(STORE_NAME);
       const request = store.get(userKey);
-      request.onsuccess = () => {
-        resolve(request.result || '');
-      };
-      request.onerror = () => {
-        reject(request.error);
-      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
     });
+    // An empty string is a saved, intentionally cleared note.
+    if (content !== undefined) return content;
   } catch (err) {
     console.error('Failed to get scratchpad content from IndexedDB:', err);
-    // Fallback to localStorage
-    try {
-      return localStorage.getItem(userKey) || '';
-    } catch {
-      return '';
-    }
+  } finally {
+    db?.close();
+  }
+
+  try {
+    return localStorage.getItem(userKey) || '';
+  } catch {
+    return '';
   }
 }
 
