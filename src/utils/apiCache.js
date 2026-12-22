@@ -2,7 +2,7 @@ const cache = new Map();
 const inFlight = new Map();
 
 function cacheKeyFor(url, options = {}) {
-  return url + (options.headers?.Authorization || '');
+  return JSON.stringify([String(url), new Headers(options.headers).get('authorization') ?? '']);
 }
 
 export async function cachedFetch(url, options = {}, ttlMs = 20000, signal) {
@@ -51,9 +51,9 @@ export function getCached(url, options = {}) {
 
 export function invalidateCache(urlPrefix) {
   for (const key of inFlight.keys()) {
-    if (key.startsWith(urlPrefix)) inFlight.delete(key);
+    if (JSON.parse(key)[0].startsWith(urlPrefix)) inFlight.delete(key);
   }
   for (const key of cache.keys()) {
-    if (key.startsWith(urlPrefix)) cache.delete(key);
+    if (JSON.parse(key)[0].startsWith(urlPrefix)) cache.delete(key);
   }
 }
