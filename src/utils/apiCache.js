@@ -1,4 +1,5 @@
 const cache = new Map();
+const inFlight = new Map();
 
 function cacheKeyFor(url, options = {}) {
   return url + (options.headers?.Authorization || '');
@@ -27,12 +28,20 @@ export async function cachedFetch(url, options = {}, ttlMs = 20000, signal) {
     return cached.data;
   }
 
-  const res = await fetch(url, { ...options, signal });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const request = Symbol();
+  inFlight.set(cacheKey, request);
+  try {
+    const res = await fetch(url, { ...options, signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-  const data = await res.json();
-  cache.set(cacheKey, { data, expiresAt: now + ttlMs });
-  return data;
+    const data = await res.json();
+    if (inFlight.get(cacheKey) === request) {
+      cache.set(cacheKey, { data, expiresAt: Date.now() + ttlMs });
+    }
+    return data;
+  } finally {
+    if (inFlight.get(cacheKey) === request) inFlight.delete(cacheKey);
+  }
 }
 
 export function getCached(url, options = {}) {
@@ -41,6 +50,9 @@ export function getCached(url, options = {}) {
 }
 
 export function invalidateCache(urlPrefix) {
+  for (const key of inFlight.keys()) {
+    if (key.startsWith(urlPrefix)) inFlight.delete(key);
+  }
   for (const key of cache.keys()) {
     if (key.startsWith(urlPrefix)) cache.delete(key);
   }
