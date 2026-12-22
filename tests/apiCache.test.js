@@ -55,3 +55,30 @@ test('an older initial response cannot overwrite a newer response', async (t) =>
   await first;
   assert.deepEqual(getCached(url), ['new']);
 });
+
+test('authorization headers are case-insensitive and support Headers instances', async (t) => {
+  const url = '/authenticated-cache';
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, { headers }) => {
+    requests++;
+    return { ok: true, json: async () => new Headers(headers).get('authorization') };
+  });
+  assert.equal(await cachedFetch(url, { headers: { authorization: 'Bearer first' } }), 'Bearer first');
+  assert.equal(await cachedFetch(url, { headers: new Headers({ Authorization: 'Bearer second' }) }), 'Bearer second');
+  assert.equal(await cachedFetch(url, { headers: { Authorization: 'Bearer first' } }), 'Bearer first');
+  assert.equal(requests, 2);
+  invalidateCache('/authenticated');
+  assert.equal(getCached(url, { headers: { authorization: 'Bearer first' } }), null);
+  assert.equal(getCached(url, { headers: new Headers({ Authorization: 'Bearer second' }) }), null);
+});
+
+test('distinct resource and authorization combinations cannot collide', async (t) => {
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    const response = ++requests;
+    return { ok: true, json: async () => response };
+  });
+  assert.equal(await cachedFetch('/collision', { headers: { Authorization: 'Bearer sample' } }), 1);
+  assert.equal(await cachedFetch('/collisionBearer sample'), 2);
+  assert.equal(requests, 2);
+});
