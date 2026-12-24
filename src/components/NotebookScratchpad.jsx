@@ -13,6 +13,13 @@ import { uGet, uSet, userKey } from '../utils/userKey';
 import { getScratchpadContent, setScratchpadContent } from '../utils/scratchpadStore';
 import { useAlert } from '../context/AlertContext';
 
+// Allocate identities only when the toolbar action is invoked. Independent
+// insertions must not share an ID even when they happen in the same millisecond.
+const createEditorElementId = (prefix) => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return `${prefix}-${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
+};
+
 export default function NotebookScratchpad() {
     const getScrapbookFromUrl = () => {
         try {
@@ -379,11 +386,10 @@ export default function NotebookScratchpad() {
         }
     };
 
-    const insertStickyNote = () => {
+    const insertStickyNote = (stickyId) => {
         const activeEditor = isExpanded ? modalRef.current : inlineRef.current;
         if (!activeEditor) return;
 
-        const stickyId = `sticky-${Date.now()}`;
         const sticky = document.createElement('span');
         sticky.className = 'sticky-note-container';
         sticky.id = stickyId;
@@ -503,7 +509,7 @@ export default function NotebookScratchpad() {
         }
     };
 
-    const handleGroupElements = (elements) => {
+    const handleGroupElements = (elements, groupId) => {
         if (elements.length === 0) return;
 
         const activeEditor = isExpanded ? modalRef.current : inlineRef.current;
@@ -531,7 +537,6 @@ export default function NotebookScratchpad() {
         minLeft = Math.max(0, minLeft - 10);
         minTop = Math.max(0, minTop - 10);
 
-        const groupId = `group-${Date.now()}`;
         const groupContainer = document.createElement('div');
         groupContainer.className = 'grouped-container';
         groupContainer.id = groupId;
@@ -1419,8 +1424,7 @@ export default function NotebookScratchpad() {
         const timeStr = now.toLocaleDateString() + ' ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         applyFormat('insertHTML', `&nbsp;<strong>[${timeStr}]</strong>&nbsp;`);
     };
-    const insertCheckbox = () => {
-        const uniqueId = 'task-' + Math.random().toString(36).substring(2, 9);
+    const insertCheckbox = (uniqueId) => {
         applyFormat(
             'insertHTML',
             `<div class="scratchpad-task-item" style="display: flex; align-items: center; gap: 10px; margin: 8px 0; line-height: 1.5;">
@@ -1431,8 +1435,7 @@ export default function NotebookScratchpad() {
         selectInsertedElement(uniqueId);
     };
 
-    const insertCodeBlock = () => {
-        const uniqueId = 'code-' + Math.random().toString(36).substring(2, 9);
+    const insertCodeBlock = (uniqueId) => {
         applyFormat(
             'insertHTML',
             `<pre id="${uniqueId}" data-placeholder="Write your code here..." style="background-color: #1e293b; color: #1e293b; border: 1.5px solid var(--border-color, #cbd5e1); padding: 14px 18px; border-radius: 8px; font-family: monospace; font-size: 0.85rem; margin: 16px 0; overflow: auto; resize: vertical; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); outline: none; white-space: pre-wrap; word-break: break-all; min-height: 60px; display: block;"></pre>`
@@ -1440,8 +1443,7 @@ export default function NotebookScratchpad() {
         selectInsertedElement(uniqueId);
     };
 
-    const insertQuote = () => {
-        const uniqueId = 'quote-' + Math.random().toString(36).substring(2, 9);
+    const insertQuote = (uniqueId) => {
         applyFormat(
             'insertHTML',
             `<blockquote id="${uniqueId}" data-placeholder="Write your quote here..." style="border-left: 4px solid var(--accent-color, #10b981); background-color: var(--option-bg, rgba(0, 0, 0, 0.02)); padding: 12px 18px; margin: 16px 0; border-radius: 6px; font-style: italic; color: var(--text-secondary); outline: none; min-height: 24px;"></blockquote>`
@@ -3771,19 +3773,19 @@ export default function NotebookScratchpad() {
                                     )}
                                 </div>
                                 <button
-                                    onMouseDown={(e) => { e.preventDefault(); insertCheckbox(); }}
+                                    onMouseDown={(e) => { e.preventDefault(); insertCheckbox(createEditorElementId('task')); }}
                                     style={getBtnStyle(false)} title="Insert Checklist Box"
                                 >
                                     <CheckSquare size={12} />
                                 </button>
                                 <button
-                                    onMouseDown={(e) => { e.preventDefault(); insertCodeBlock(); }}
+                                    onMouseDown={(e) => { e.preventDefault(); insertCodeBlock(createEditorElementId('code')); }}
                                     style={getBtnStyle(false)} title="Code Block"
                                 >
                                     <Code size={12} />
                                 </button>
                                 <button
-                                    onMouseDown={(e) => { e.preventDefault(); insertQuote(); }}
+                                    onMouseDown={(e) => { e.preventDefault(); insertQuote(createEditorElementId('quote')); }}
                                     style={getBtnStyle(false)} title="Blockquote"
                                 >
                                     <Quote size={12} />
@@ -3807,7 +3809,7 @@ export default function NotebookScratchpad() {
                                     <MousePointer size={12} />
                                 </button>
                                 <button
-                                    onMouseDown={(e) => { e.preventDefault(); insertStickyNote(); }}
+                                    onMouseDown={(e) => { e.preventDefault(); insertStickyNote(createEditorElementId('sticky')); }}
                                     style={getBtnStyle(false)} title="Insert Sticky Note"
                                 >
                                     <StickyNote size={12} />
@@ -5010,7 +5012,7 @@ export default function NotebookScratchpad() {
                         {selectedElements.length} items selected
                     </span>
                     <button
-                        onClick={() => handleGroupElements(selectedElements)}
+                        onClick={() => handleGroupElements(selectedElements, createEditorElementId('group'))}
                         style={{
                             background: 'var(--accent-color)',
                             border: 'none',

@@ -62,3 +62,13 @@ grouping duplication and image-resize assertions; the corrected build passed
 all 16 assertions. This is a browser regression test, not yet an automated
 CI browser job. It does not establish every grouping, image placement or
 pointer/device scenario.
+
+## Editor identity regression
+
+The expanded fixture also exercises two insertions of each checklist box, code
+block, quote and sticky note. New element identities are allocated at user
+action time from browser-provided random bytes, with stable kind prefixes.
+The test verifies separate blocks, distinct nonempty sticky identities, and
+that the blocks and sticky identities survive reload. Historical IDs remain
+readable; no migration or UI design change is required. All 23 assertions
+passed on the identity-fix candidate.
