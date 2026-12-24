@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Isolated settings and shared-view regression</title>
+<h1>Isolated settings and shared-view checks</h1>
+<p>Fresh loopback fixture only. No actual accounts, credentials or deletion requests.</p>
+<button id="run">Run settings and shared-view checks</button>
+<pre id="out">Ready.</pre>
+<iframe id="app" title="Synthetic Settings and Notebook" style="width:100%;height:700px"></iframe>
+<script type="module">
+const frame=document.querySelector('#app'),out=document.querySelector('#out');
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));let failures=[];
+function check(label,ok){out.textContent+='\n'+label+': '+(ok?'PASS':'FAIL');if(!ok)failures.push(label);}
+const doc=()=>frame.contentDocument;
+const text=()=>doc()?.body?.innerText||'';
+const button=label=>[...doc().querySelectorAll('button')].find(el=>el.title===label||el.textContent.trim()===label);
+async function poll(predicate){for(let i=0;i<100;i++){if(predicate())return true;await wait(30);}return false;}
+async function visit(path){const load=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));frame.src=path;await load;}
+async function run(){
+ if(location.hostname!=='127.0.0.1'||localStorage.length)throw Error('Use a fresh loopback origin');
+ await visit('/?fixture=settings#more');
+ check('guest settings appearance available',await poll(()=>text().toLowerCase().includes('display mode')&&!!button('Dark')));
+ button('Dark')?.click();check('dark display mode applied',await poll(()=>doc().documentElement.dataset.theme==='dark'));
+ button('Light')?.click();check('light display mode persisted',await poll(()=>doc().documentElement.dataset.theme==='light'&&localStorage.getItem('shelf_theme_mode')==='light'));
+ const localPages=[{id:'local-fixture',title:'Local Fixture',content:'<p>Local synthetic note remains.</p>'}];
+ localStorage.setItem('guest__shelf_notebook_pages',JSON.stringify(localPages));
+ const share={pages:[{id:'share-fixture',title:'Shared Fixture',content:'<p>Read-only synthetic shared note.</p>'}],style:{baseFontSize:16}};
+ const encoded=btoa(JSON.stringify(share)).replace(/\+/g,'-').replace(/\//g,'_');
+ // The existing path-style shared route is recognized by the app's hash router.
+ await visit('/?fixture=shared#timer/scrapbook-'+encoded);
+ check('shared read-only content rendered',await poll(()=>[...doc().querySelectorAll('.scratchpad-editor')].some(el=>el.textContent.includes('Read-only synthetic shared note.'))));
+ const sharedEditors=[...doc().querySelectorAll('.scratchpad-editor')].filter(el=>el.textContent.includes('Read-only synthetic shared note.'));
+ check('shared editor remains read-only', sharedEditors.length>0&&sharedEditors.every(el=>el.contentEditable==='false'));
+ check('local saved pages unchanged by viewing share',localStorage.getItem('guest__shelf_notebook_pages')===JSON.stringify(localPages));
+ frame.contentWindow.location.hash='#timer';
+ check('leaving share restores local note',await poll(()=>[...doc().querySelectorAll('.scratchpad-editor')].some(el=>el.textContent.includes('Local synthetic note remains.'))));
+ check('local editor remains editable', [...doc().querySelectorAll('.scratchpad-editor')].some(el=>el.textContent.includes('Local synthetic note remains.')&&el.contentEditable==='true'));
+ const fakeProfile={id:'fixture-settings',name:'Synthetic Settings User',username:'fixture-settings'};
+ localStorage.setItem('shelf_auth_token','fixture-token-not-a-credential');localStorage.setItem('shelf_current_user',JSON.stringify(fakeProfile));
+ await visit('/?fixture=account#more');
+ check('synthetic account settings still show profile',await poll(()=>text().includes('Profile Information')));
+ button('Account')?.click();check('existing account section and logout remain visible',await poll(()=>text().includes('Active Session')&&!!button('Logout')));
+ check('unreachable delete function not exposed as UI',!button('Delete Account'));
+ out.textContent+='\nRESULT: '+(failures.length?'FAIL: '+failures.join('; '):'PASS');
+}
+document.querySelector('#run').addEventListener('click',async()=>{out.textContent='Running';failures=[];try{await run();}catch(err){out.textContent+='\nERROR: '+err.message+'\nRESULT: FAIL';}});
+</script>
+</html>

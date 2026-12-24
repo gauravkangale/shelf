@@ -1217,9 +1217,6 @@ function ShelfApp() {
           <SettingsPage
             activeProfile={activeProfile}
             updateActiveProfile={updateActiveProfile}
-            profileAccounts={profileAccounts}
-            deleteProfileAccount={deleteProfileAccount}
-            switchProfileAccount={switchProfileAccount}
           />
         );
       default:

@@ -3,10 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { LogOut, Shield, Palette, Bell, Lock, Trash2, ChevronRight, Settings as SettingsIcon, Pipette } from 'lucide-react';
 import { THEME_LIST, THEME_COLOR_ROLES, applyTheme, DEFAULT_THEME_KEY, getSavedThemeOverrides } from '../utils/themePresets';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { useAlert } from '../context/useAlert';
 
-export default function SettingsPage({ activeProfile, updateActiveProfile, profileAccounts, deleteProfileAccount, switchProfileAccount }) {
-  const { cConfirm } = useAlert();
+export default function SettingsPage({ activeProfile, updateActiveProfile }) {
   const isLoggedIn = !!localStorage.getItem('shelf_auth_token');
   const [settingSection, setSettingSection] = useState(isLoggedIn ? 'profile' : 'appearance');
   const [loading, setLoading] = useState(false);
@@ -203,43 +201,6 @@ export default function SettingsPage({ activeProfile, updateActiveProfile, profi
     setTimeout(() => {
       window.location.reload();
     }, 1000);
-  };
-
-  const handleDeleteAccount = async () => {
-    const confirmed = await cConfirm("Delete Account", "Are you absolutely sure? This action cannot be undone.");
-    if (confirmed) {
-      const token = localStorage.getItem('shelf_auth_token');
-      if (token) {
-        try {
-          setLoading(true);
-          const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/users/account`, {
-            method: 'DELETE',
-            headers: {
-              'Authorization': `Bearer ${token}`
-            }
-          });
-          if (!res.ok) {
-            const d = await res.json();
-            setFeedback(`error: ${d.error || 'Failed to delete account on server'}`);
-            setLoading(false);
-            return;
-          }
-        } catch (err) {
-          console.error(err);
-          setFeedback('error: Failed to contact the server');
-          setLoading(false);
-          return;
-        }
-      }
-
-      deleteProfileAccount({ stopPropagation: () => { } }, activeProfile.id);
-      if (profileAccounts.length > 1) {
-        const remaining = profileAccounts.filter(p => p.id !== activeProfile.id);
-        switchProfileAccount(remaining[0].id);
-      }
-      setFeedback('success: Account deleted');
-      setLoading(false);
-    }
   };
 
   const renderProfileSection = () => (

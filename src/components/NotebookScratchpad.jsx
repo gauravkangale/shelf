@@ -241,24 +241,6 @@ export default function NotebookScratchpad() {
     });
 
     const [isViewerMode, setIsViewerMode] = useState(() => !!getScrapbookFromUrl());
-    const [sharedScrapbook, setSharedScrapbook] = useState(() => {
-        try {
-            const dataStr = getScrapbookFromUrl();
-            if (dataStr) {
-                const base64UrlSafe = dataStr.replace(/-/g, '+').replace(/_/g, '/');
-                const binary = atob(base64UrlSafe);
-                const bytes = new Uint8Array(binary.length);
-                for (let i = 0; i < binary.length; i++) {
-                    bytes[i] = binary.charCodeAt(i);
-                }
-                const jsonStr = new TextDecoder().decode(bytes);
-                const decoded = JSON.parse(jsonStr);
-                if (decoded && decoded.pages) return decoded;
-            }
-        } catch { /* A malformed share is not a shared view. */ }
-        return null;
-    });
-
     const [copied, setCopied] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
     const [pagesSidebarOpen] = useState(() => uGet('shelf_notebook_sidebar_open') !== false);
@@ -835,25 +817,6 @@ export default function NotebookScratchpad() {
         if (sticky) window.activeStickyNoteId = sticky.id;
     };
 
-    const handleImportSharedView = () => {
-        if (!sharedScrapbook) return;
-        cConfirm('Import Scrapbook', 'Do you want to import these shared pages into your local Notebook? This will replace your current notebook pages.').then((confirmed) => {
-            if (confirmed) {
-                setPages(sharedScrapbook.pages);
-                const pagesKey = userKey('shelf_notebook_pages');
-                localStorage.setItem(pagesKey, JSON.stringify(sharedScrapbook.pages));
-                setCurrentPageIndex(0);
-                setContent(sharedScrapbook.pages[0]?.content || '');
-                setIsViewerMode(false);
-                setSharedScrapbook(null);
-
-                // Clear URL param
-                window.location.hash = window.location.hash.split('?')[0].split('/')[0];
-                cAlert('Imported', 'Shared pages imported successfully!');
-            }
-        });
-    };
-
     const handleShareScrapbook = () => {
         try {
             const dataToShare = {
@@ -923,7 +886,6 @@ export default function NotebookScratchpad() {
                     const jsonStr = new TextDecoder().decode(bytes);
                     const decoded = JSON.parse(jsonStr);
                     if (decoded && decoded.pages) {
-                        setSharedScrapbook(decoded);
                         setIsViewerMode(true);
                         setPages(decoded.pages);
                         setCurrentPageIndex(0);
@@ -955,7 +917,6 @@ export default function NotebookScratchpad() {
             }
 
             setIsViewerMode(false);
-            setSharedScrapbook(null);
 
             // Reload local pages
             try {
