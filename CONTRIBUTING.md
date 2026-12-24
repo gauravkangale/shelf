@@ -25,6 +25,7 @@ npm test
 node --check server/index.js
 npm run build
 npm run lint
+npm run lint:security
 npm audit
 npm audit --prefix server
 ```
@@ -46,6 +47,12 @@ or browser storage.
 ESLint currently has existing debt, including React Hook rule violations. Keep
 the lint job visible, do not silence or skip failing checks, and do not introduce
 new findings. Report pre-existing failures explicitly in the pull request.
+
+Run the focused security lint independently. It checks application JavaScript
+for dynamic code evaluation, script URLs, prototype mutation, and insecure
+server randomness. Inline lint-disable directives cannot suppress these focused
+checks. It is not a substitute for review, dependency auditing,
+access-control testing, or full static application security analysis.
 Dependency audits report known published advisories and are not a guarantee of
 security; review moderate findings as well as the high/critical CI gate. Avoid
 forced dependency updates without compatibility testing.
@@ -64,7 +71,7 @@ forced dependency updates without compatibility testing.
    Do not claim an approval or a CI pass that has not occurred.
 
 The workflow in `.github/workflows/ci.yml` runs tests, syntax checks, frontend
-build, lint and dependency audits without production credentials. It does not
+build, lint, focused security lint and dependency audits without production credentials. It does not
 deploy to Firebase, start the backend or exercise a live database.
 
 ## Source and data policy
@@ -74,3 +81,19 @@ be distributed under that license and identify third-party material and its
 license. Do not commit environment files, databases, credentials, private
 notes, live user records, generated build artifacts or local cache files.
 Use synthetic fixtures in tests.
+
+## Release process
+
+Shelf does not currently publish formal versioned releases. Before the first
+release, review and test the exact proposed commit; do not publish a release
+simply to satisfy a badge. Obtain an independent review for security-sensitive
+changes and confirm that publication and deployment are approved separately.
+
+When formal releases begin, use [Semantic Versioning](https://semver.org/) for
+version numbers and a matching annotated Git tag (for example, `v1.0.0`).
+Document user-visible changes, compatibility or migration notes, and known
+limitations in release notes. Record the tested commit, test/build results and
+dependency audit status. Publish security-fix descriptions without exposing
+exploit details before users can update. Never include secrets, private runtime
+records or production configuration in a release artifact. Do not rewrite a
+published version; issue a new version for subsequent fixes.

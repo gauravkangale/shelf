@@ -11,7 +11,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "lint:security": "eslint --config eslint.security.config.js --no-inline-config src server"
   },
   "dependencies": {
     "lucide-react": "^1.21.0",
