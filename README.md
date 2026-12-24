@@ -1,154 +1,222 @@
 <div align="center">
-  <img src=".github/assets/readme-header.svg" alt="Main-street bookshop at dusk" width="100%" />
-  <h1>Shelf</h1>
-  <p>A browser home for books, bookmarks, notes, and focused reading sessions.</p>
-  <p><sub>React · Vite · Express · SQLite</sub></p>
-  <p><a href="#overview">Overview</a> &nbsp;·&nbsp; <a href="#getting-started">Quick start</a> &nbsp;·&nbsp; <a href="https://shelf-books.web.app/#home">Live demo</a> &nbsp;·&nbsp; <a href="#architecture">Architecture</a></p>
+
+<img src=".github/assets/readme-header.svg" alt="Main-street bookshop at dusk" width="100%" />
+
+<br />
+
+<h1>S H E L F</h1>
+
+<p><strong>Browser Workspace</strong> — <em>A quiet home for books, bookmarks, notes, and focused reading sessions</em></p>
+
+<p>
+  <a href="https://shelf-books.web.app/#home"><img src="https://img.shields.io/badge/LIVE_DEMO_%E2%86%97-111111?style=flat-square" alt="Live Demo" /></a>
+  <a href="#03-architecture"><img src="https://img.shields.io/badge/ARCHITECTURE_%E2%86%93-F4F4F5?style=flat-square&logoColor=111111" alt="Architecture" /></a>
+  <a href="#04-installation"><img src="https://img.shields.io/badge/QUICK_START_%E2%86%93-F4F4F5?style=flat-square&logoColor=111111" alt="Quick Start" /></a>
+  <a href="https://github.com/gauravkangale/shelf"><img src="https://img.shields.io/badge/GITHUB-@GAURAVKANGALE-111111?style=flat-square&logo=github&logoColor=white" alt="GitHub" /></a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/React-19-18181B?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+  <img src="https://img.shields.io/badge/Vite-8-18181B?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
+  <img src="https://img.shields.io/badge/Express-Backend-18181B?style=flat-square&logo=express&logoColor=white" alt="Express" />
+  <img src="https://img.shields.io/badge/SQLite-better--sqlite3-18181B?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
+  <img src="https://img.shields.io/badge/Auth-JWT-18181B?style=flat-square&logo=jsonwebtokens&logoColor=white" alt="JWT Auth" />
+  <img src="https://img.shields.io/badge/Hosting-Firebase-18181B?style=flat-square&logo=firebase&logoColor=white" alt="Firebase Hosting" />
+</p>
+
 </div>
 
 ---
 
-## Overview
+<table>
+<tr>
+<td width="46%" valign="top">
 
-Shelf brings books, bookmarks, daily notes, and a reading timer into one browser workspace. React renders the interface; Express and SQLite support the account and synced-data features.
+### `01` &nbsp; Overview
 
-<div align="center"><img src="public/home.png" alt="Shelf reading workspace" width="58%" /></div>
+<img src="public/home.png" alt="Shelf reading workspace" width="100%" />
 
-<h2 id="features" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 30px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:sparkles.svg?color=%23A98F5C" width="24" height="24" align="center" /> Features</h2>
+<p><em>A calm browser workspace unifying personal libraries, cloud-synced bookmarks, daily notes, and focused reading sessions.</em></p>
 
-<img src="./public/home1.png" alt="Sage-toned reading corner" width="100%" style="border-radius: 16px; max-height: 300px; object-fit: cover; box-shadow: 0 8px 24px rgba(62,78,57,0.15); margin: 16px 0 28px;" />
+<table>
+  <thead>
+    <tr>
+      <th align="left">Specification</th>
+      <th align="left">Detail</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Author</strong></td>
+      <td><a href="https://github.com/gauravkangale">@gauravkangale</a></td>
+    </tr>
+    <tr>
+      <td><strong>Frontend</strong></td>
+      <td><code>React 19</code> + <code>Vite 8</code></td>
+    </tr>
+    <tr>
+      <td><strong>Backend</strong></td>
+      <td><code>Node.js</code> + <code>Express</code></td>
+    </tr>
+    <tr>
+      <td><strong>Database</strong></td>
+      <td><code>SQLite</code> (better-sqlite3)</td>
+    </tr>
+    <tr>
+      <td><strong>Styling</strong></td>
+      <td>Vanilla CSS + Design Tokens</td>
+    </tr>
+    <tr>
+      <td><strong>Deployment</strong></td>
+      <td>Firebase Hosting</td>
+    </tr>
+  </tbody>
+</table>
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 20px; letter-spacing: 0.5px; margin-bottom: 4px;"><img src="https://api.iconify.design/lucide:book-open.svg?color=%233E4E39" width="18" height="18" align="center" /> BookShelf</h3>
-Your personal library at a glance. Drag-and-drop reorder, custom cover images, A-Z sorting, and expandable grid view for all your bookmarked reads.
+</td>
+<td width="54%" valign="top">
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;"><img src="https://api.iconify.design/lucide:bookmark.svg?color=%233E4E39" width="18" height="18" align="center" /> Bookmarks</h3>
-Lightning-fast access to your favourite websites presented as beautiful book-cover cards. Drag to the trash bin to delete. Cloud-synced across sessions when logged in.
+### `02` &nbsp; Technical Overview & Features
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;"><img src="https://api.iconify.design/lucide:timer.svg?color=%233E4E39" width="18" height="18" align="center" /> Reading Timer</h3>
-A Pomodoro-style timer with live weather, crypto ticker, and news widgets alongside your sessions. Upload a custom dashboard background image to make it truly yours.
+Built on **React 19**, **Express**, and **SQLite**, Shelf brings books, bookmarks, daily notes, and a reading timer into one unified browser workspace. React renders the reactive interface while Express and SQLite support user accounts, social graphs, and real-time synced data.
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;"><img src="https://api.iconify.design/lucide:sticky-note.svg?color=%233E4E39" width="18" height="18" align="center" /> Daily Notes & Plans</h3>
-Date-aware sticky notes pinned to your calendar. Drag a note to the header trash to delete it. Persistent per-user, per-day storage.
+**Core Capabilities**
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;"><img src="https://api.iconify.design/lucide:notebook.svg?color=%233E4E39" width="18" height="18" align="center" /> Notebook Scratchpad</h3>
-A full-featured rich-text editor built right into the dashboard. Supports:
+- **BookShelf** — Personal library at a glance with drag-and-drop reordering, custom cover images, A–Z sorting, and an expandable grid view (`BookShelf.jsx`).
+- **Bookmarks** — Lightning-fast access to favorite websites presented as book-cover cards. Drag to the trash bin to delete; cloud-synced across sessions when logged in (`BookmarksSection.jsx`).
+- **Reading Timer** — Pomodoro-style focus timer paired with live weather, crypto ticker, news widgets, and custom dashboard background uploads (`ReadingTimer.jsx`).
+- **Daily Notes & Plans** — Date-aware sticky notes pinned to your calendar. Drag notes to the header trash to delete, backed by persistent per-user, per-day storage (`NotesSection.jsx`).
+- **Notebook Scratchpad** — Multi-page rich-text editor supporting bold, italic, underline, strikethrough, headings, ordered/unordered lists, blockquotes, code blocks, tables, link/image embedding, Base64 shareable URLs, and file import/export (`NotebookScratchpad.jsx`).
+- **Friends & Social** — Search friends by username, send and accept follow requests, browse public shelves, and chat in real time with image sharing (`FriendsSection.jsx`).
+- **Theming & Appearance** — Multiple hand-crafted light and dark theme presets, custom color overrides with a live picker, and adjustable text tones persisted to `localStorage` and synced to the cloud (`themePresets.js`).
+- **Authentication** — Stateless JWT login and signup with full profile management, multi-account switching, and avatar uploads.
 
-- Bold · Italic · Underline · Strikethrough · Headings
-- Ordered & unordered lists · Blockquotes · Code blocks · Tables
-- Link & image embedding
-- Multi-page notebooks with shareable URLs (base64 encoded)
-- Export and import notebooks as files
+</td>
+</tr>
+</table>
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;"><img src="https://api.iconify.design/lucide:users.svg?color=%233E4E39" width="18" height="18" align="center" /> Friends & Social</h3>
-Find friends by username, send and accept follow requests, browse their public shelves, and chat in real-time with image sharing support.
+<br />
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;"><img src="https://api.iconify.design/lucide:palette.svg?color=%233E4E39" width="18" height="18" align="center" /> Theming & Appearance</h3>
-Multiple hand-crafted theme presets (light & dark), custom color overrides with a live color picker, and adjustable text tones — all persisted to localStorage and synced to the cloud.
-
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;"><img src="https://api.iconify.design/lucide:lock.svg?color=%233E4E39" width="18" height="18" align="center" /> Authentication</h3>
-JWT-based login/signup with full profile management, multiple account switching, and avatar uploads.
-
----
-
-<h2 id="architecture" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:layers.svg?color=%23A98F5C" width="22" height="22" align="center" /> Architecture</h2>
-
-<img src="./public/home2.png" alt="Warm-toned bookshelf detail" width="100%" style="border-radius: 16px; max-height: 280px; object-fit: cover; box-shadow: 0 8px 24px rgba(62,78,57,0.15); margin: 16px 0 28px;" />
-
-```
-shelf/
-├── public/
-├── server/
-│   ├── index.js
-│   └── schema.sql
-├── src/
-│   ├── components/
-│   │   ├── Homepage.jsx
-│   │   ├── BookShelf.jsx
-│   │   ├── BookmarksSection.jsx
-│   │   ├── ReadingTimer.jsx
-│   │   ├── NotebookScratchpad.jsx
-│   │   ├── NotesSection.jsx
-│   │   ├── FriendsSection.jsx
-│   │   ├── SettingsPage.jsx
-│   │   ├── Header.jsx
-│   │   └── ...
-│   ├── context/
-│   ├── hooks/
-│   ├── utils/
-│   │   ├── themePresets.js
-│   │   ├── apiCache.js
-│   │   ├── userKey.js
-│   │   └── scratchpadStore.js
-│   ├── App.jsx
-│   └── index.css
-└── vite.config.js
-```
+<img src="./public/home1.png" alt="Sage-toned reading corner" width="100%" />
 
 ---
 
-<h2 id="getting-started" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:terminal.svg?color=%23A98F5C" width="22" height="22" align="center" /> Getting Started</h2>
+<a id="03-architecture"></a>
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">Prerequisites</h3>
+### `03` &nbsp; Architecture & File Structure
 
-- Node.js >= 18
-- npm >= 9
+<img src="./public/home2.png" alt="Warm-toned bookshelf detail" width="100%" />
 
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">1. Clone and Install</h3>
+<br />
 
-```bash
-git clone https://github.com/gauravkangale/shelf.git
-cd shelf
-npm install
-cd server
-npm install
-cd ..
-```
-
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">2. Configure Environment</h3>
-
-Create a `.env` file in the project root:
-
-```env
-VITE_API_BASE_URL=http://localhost:3001
-```
-
-Configure the server's `.env` inside `server/`:
-
-```env
-PORT=3001
-JWT_SECRET=your_super_secret_key
-```
-
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">3. Run in Development</h3>
-
-```bash
-npm run dev
-```
-
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">4. Available Scripts</h3>
-
-| Script | Description |
-|---|---|
-| `npm run dev` | Frontend and backend concurrently |
-| `npm run dev:frontend` | Vite dev server only (port 5173) |
-| `npm run dev:server` | Node server with watch auto-reload |
-| `npm run build` | Production bundle to dist/ |
-| `npm run preview` | Preview production build locally |
-| `npm test` | Run the storage and utility regression tests |
-| `npm run lint` | Run ESLint across the codebase |
-
-<h3 style="color: #5C6E52; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; letter-spacing: 0.5px;">5. Deploy to Firebase</h3>
-
-```bash
-npm run build
-firebase deploy
-```
+<img src="./public/file.png" alt="Shelf project directory and file structure" width="100%" />
 
 ---
 
-<h2 id="theming" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:palette.svg?color=%23A98F5C" width="22" height="22" align="center" /> Theming</h2>
+<a id="04-installation"></a>
 
-Shelf ships with a rich CSS variable-based theme engine. Every color, font, and surface is controlled through design tokens.
+### `04` &nbsp; Installation
+
+<details open>
+<summary><strong>Local Development Setup</strong> &nbsp;·&nbsp; <sub>Prerequisites: Node.js &gt;= 18 · npm &gt;= 9</sub></summary>
+
+<br />
+
+<table>
+  <thead>
+    <tr>
+      <th align="left">Step</th>
+      <th align="left">Action</th>
+      <th align="left">Command</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>01</code></td>
+      <td><strong>Clone repository</strong></td>
+      <td><code>git clone https://github.com/gauravkangale/shelf.git &amp;&amp; cd shelf</code></td>
+    </tr>
+    <tr>
+      <td><code>02</code></td>
+      <td><strong>Install dependencies</strong></td>
+      <td><code>npm install &amp;&amp; cd server &amp;&amp; npm install &amp;&amp; cd ..</code></td>
+    </tr>
+    <tr>
+      <td><code>03</code></td>
+      <td><strong>Configure root <code>.env</code></strong></td>
+      <td><code>echo "VITE_API_BASE_URL=http://localhost:3001" &gt; .env</code></td>
+    </tr>
+    <tr>
+      <td><code>04</code></td>
+      <td><strong>Configure <code>server/.env</code></strong></td>
+      <td><code>printf "PORT=3001\nJWT_SECRET=your_super_secret_key\n" &gt; server/.env</code></td>
+    </tr>
+    <tr>
+      <td><code>05</code></td>
+      <td><strong>Run in development</strong></td>
+      <td><code>npm run dev</code></td>
+    </tr>
+    <tr>
+      <td><code>06</code></td>
+      <td><strong>Deploy to Firebase</strong></td>
+      <td><code>npm run build &amp;&amp; firebase deploy</code></td>
+    </tr>
+  </tbody>
+</table>
+
+</details>
+
+<details>
+<summary><strong>Available Scripts</strong></summary>
+
+<br />
+
+<table>
+  <thead>
+    <tr>
+      <th align="left">Script</th>
+      <th align="left">Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>npm run dev</code></td>
+      <td>Run frontend and backend concurrently</td>
+    </tr>
+    <tr>
+      <td><code>npm run dev:frontend</code></td>
+      <td>Start Vite dev server only (port <code>5173</code>)</td>
+    </tr>
+    <tr>
+      <td><code>npm run dev:server</code></td>
+      <td>Start Node server with watch auto-reload</td>
+    </tr>
+    <tr>
+      <td><code>npm run build</code></td>
+      <td>Build production bundle to <code>dist/</code></td>
+    </tr>
+    <tr>
+      <td><code>npm run preview</code></td>
+      <td>Preview production build locally</td>
+    </tr>
+    <tr>
+      <td><code>npm test</code></td>
+      <td>Run storage and utility regression tests</td>
+    </tr>
+    <tr>
+      <td><code>npm run lint</code></td>
+      <td>Run ESLint across the codebase</td>
+    </tr>
+  </tbody>
+</table>
+
+</details>
+
+---
+
+### `05` &nbsp; Theming & Design Tokens
+
+Shelf ships with a CSS custom property theme engine. Every color, font, and surface is controlled through design tokens—switchable in real time from the **Settings** page via the `applyTheme()` utility.
 
 ```css
 --bg-color:       #f5f4ee;
@@ -156,81 +224,3 @@ Shelf ships with a rich CSS variable-based theme engine. Every color, font, and 
 --text-primary:   #1e2022;
 --border-color:   #e4e3da;
 --card-bg:        #ffffff;
-```
-
-Switch between light/dark modes and multiple curated palettes from the Settings page. The `applyTheme()` utility handles real-time CSS variable injection.
-
----
-
-<h2 id="api" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:cpu.svg?color=%23A98F5C" width="22" height="22" align="center" /> API Overview</h2>
-
-The Express backend exposes a REST API for all cloud-synced features:
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/auth/register` | Create a new account |
-| `POST` | `/api/auth/login` | JWT login |
-| `GET`  | `/api/shortcuts` | Fetch bookmarks |
-| `POST` | `/api/shortcuts` | Save bookmarks |
-| `GET`  | `/api/preferences` | Fetch user preferences |
-| `POST` | `/api/preferences` | Save preferences & theme |
-| `GET`  | `/api/friends` | List friends |
-| `POST` | `/api/friends/request` | Send a friend request |
-| `GET`  | `/api/messages/:friendId` | Fetch chat history |
-| `POST` | `/api/messages` | Send a message |
-
----
-
-<h2 id="tech-stack" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:boxes.svg?color=%23A98F5C" width="22" height="22" align="center" /> Tech Stack</h2>
-
-| Layer | Technology |
-|-------|-----------|
-| **Frontend Framework** | [React 19](https://react.dev) |
-| **Build Tool** | [Vite 8](https://vite.dev) |
-| **Icons** | [Lucide React](https://lucide.dev) |
-| **Styling** | Vanilla CSS + CSS Custom Properties |
-| **Backend** | Node.js, Express |
-| **Database** | SQLite via better-sqlite3 |
-| **Authentication** | JSON Web Tokens |
-| **Hosting** | Firebase Hosting |
-
----
-
-<h2 id="key-files" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:folder-git-2.svg?color=%23A98F5C" width="22" height="22" align="center" /> Key Files</h2>
-
-| File | Purpose |
-|------|---------|
-| [`src/App.jsx`](src/App.jsx) | Root component, routing, profile management |
-| [`src/index.css`](src/index.css) | Global design system |
-| [`src/components/NotebookScratchpad.jsx`](src/components/NotebookScratchpad.jsx) | Full rich text editor engine |
-| [`src/components/FriendsSection.jsx`](src/components/FriendsSection.jsx) | Real-time messaging & social graph |
-| [`src/utils/themePresets.js`](src/utils/themePresets.js) | Theme presets & CSS variable injection |
-| [`server/index.js`](server/index.js) | Full Express REST API |
-| [`server/schema.sql`](server/schema.sql) | SQLite database schema |
-
----
-
-<h2 id="contributing" style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; letter-spacing: 1px; border-bottom: 1px solid #D8D2BF; padding-bottom: 10px; margin-top: 48px;"><img src="https://api.iconify.design/lucide:git-pull-request.svg?color=%23A98F5C" width="22" height="22" align="center" /> Contributing</h2>
-
-Pull requests are welcome! For major changes, please open an issue first to discuss what you would like to change.
-
-```bash
-git checkout -b feat/amazing-feature
-git commit -m 'feat: add amazing feature'
-git push origin feat/amazing-feature
-```
-
-
-<div align="center">
-
-<img src="./public/home3.png" alt="Soft evening reading light" width="100%" style="border-radius: 16px; max-height: 260px; object-fit: cover; box-shadow: 0 8px 24px rgba(62,78,57,0.15); margin-bottom: 28px;" />
-
-<img src="https://api.iconify.design/lucide:feather.svg?color=%23A98F5C" width="24" height="24" />
-
-<p style="color: #8B9483; font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-size: 15px; margin-top: 14px;">Made with passion and a lot of coffee &nbsp;·&nbsp; Built by <a href="https://github.com/gauravkangale" style="color: #3E4E39;">Gaurav Kangale</a></p>
-
-<br />
-
-<p style="color: #3E4E39; font-family: 'Playfair Display', Georgia, serif; font-size: 13px; letter-spacing: 2px; text-transform: uppercase;"><img src="https://api.iconify.design/lucide:star.svg?color=%23A98F5C" width="16" height="16" align="center" /> Star this repo if Shelf made your reading life better</p>
-
-</div>
