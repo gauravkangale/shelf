@@ -6,6 +6,9 @@ const { Resend } = require('resend');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const { generateOtp, requireJwtSecret } = require('./authSecurity.cjs');
+// Validate before initializing storage, network clients, or routes.
+const JWT_SECRET = requireJwtSecret(process.env.JWT_SECRET);
 const { OAuth2Client } = require('google-auth-library');
 
 const app = express();
@@ -805,12 +808,6 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function generateOtp() {
-  // Use cryptographically secure random number instead of Math.random()
-  return String(crypto.randomInt(100000, 999999));
-}
-
-const JWT_SECRET = process.env.JWT_SECRET || 'shelf_dev_secret_key_do_not_use_in_prod';
 
 function signToken(userId) {
   return jwt.sign({ sub: userId }, JWT_SECRET, {
@@ -1249,7 +1246,7 @@ app.post('/api/auth/forgot-password/send-otp', async (req, res) => {
     const users = await sql`SELECT id FROM users WHERE email = ${cleanId} OR username = ${cleanId}`;
     if (users.length === 0) return res.status(404).json({ error: 'User not found' });
     
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = generateOtp();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
     
     await sql`
@@ -1290,8 +1287,7 @@ app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
     `;
     
     if (users.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP' });
-    
-    const bcrypt = require('bcrypt');
+
     const salt = await bcrypt.genSalt(10);
     const hash = await bcrypt.hash(newPassword, salt);
     
@@ -1552,7 +1548,7 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     const nameUpdate = (purpose === 'signup' && name) ? name.trim() : user.name;
     let passwordHashUpdate = null;
     if (password && password.length >= 8) {
-      const bcrypt = require('bcrypt');
+
       passwordHashUpdate = await bcrypt.hash(password, 10);
     }
     
@@ -1785,7 +1781,7 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
 
     let passwordHashUpdate = undefined;
     if (password && password.length >= 8) {
-       const bcrypt = require('bcrypt');
+
        const salt = await bcrypt.genSalt(10);
        passwordHashUpdate = await bcrypt.hash(password, salt);
     }
