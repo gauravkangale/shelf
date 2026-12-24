@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { UserPlus, UserCheck, UserMinus, ArrowLeft, Loader2, LogIn } from 'lucide-react';
 import { applyTheme, DEFAULT_THEME_KEY } from '../utils/themePresets';
-import { useAlert } from '../context/AlertContext';
+import { useAlert } from '../context/useAlert';
 
 export default function UserProfilePage({ targetUsername }) {
   const { cAlert, cConfirm } = useAlert();

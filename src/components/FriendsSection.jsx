@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Search, Send, ArrowLeft, BookOpen, Trash2, Users, MessageSquare, Image, X, MoreVertical, BookUser, MessageCircle, ExternalLink, Download, UserMinus } from 'lucide-react';
 import Avatar from './Avatar';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { useAlert } from '../context/AlertContext';
+import { useAlert } from '../context/useAlert';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function formatTime(dateVal) {

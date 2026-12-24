@@ -3,7 +3,7 @@ import { THEME_COLOR_ROLES } from "../utils/themePresets";
 import { Pencil, Sun, Moon, Plus, Trash2, Check } from "lucide-react";
 import { uGet, uSet } from "../utils/userKey";
 import NotebookScratchpad from "./NotebookScratchpad";
-import { useAlert } from "../context/AlertContext";
+import { useAlert } from "../context/useAlert";
 
 export default function DesktopNeumorphicDashboard({ username }) {
     const { cAlert } = useAlert();

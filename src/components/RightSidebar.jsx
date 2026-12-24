@@ -4,7 +4,7 @@ import ProfileSwitcher from './ProfileSwitcher';
 import CalendarTimeline from './CalendarTimeline';
 import FriendsList from './FriendsList';
 import NotesListSection from './NotesListSection';
-import { useAlert } from '../context/AlertContext';
+import { useAlert } from '../context/useAlert';
 
 export default function RightSidebar({
   activeProfile,

@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { LogOut, Shield, Palette, Bell, Lock, Trash2, ChevronRight, Settings as SettingsIcon, Pipette } from 'lucide-react';
 import { THEME_LIST, THEME_COLOR_ROLES, applyTheme, DEFAULT_THEME_KEY, getSavedThemeOverrides } from '../utils/themePresets';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { useAlert } from '../context/AlertContext';
+import { useAlert } from '../context/useAlert';
 
 export default function SettingsPage({ activeProfile, updateActiveProfile, profileAccounts, deleteProfileAccount, switchProfileAccount }) {
   const { cConfirm } = useAlert();

@@ -12,7 +12,7 @@ import { cachedFetch } from './utils/apiCache';
 import { applyTheme, DEFAULT_THEME_KEY } from './utils/themePresets';
 import ProfileModal from './components/ProfileModal';
 import { useIsMobile } from './hooks/useIsMobile';
-import { useAlert } from './context/AlertContext';
+import { useAlert } from './context/useAlert';
 import { getPublicProfileUsername } from './utils/profileRoute';
 
 // ── Profile Settings Sub-component ──

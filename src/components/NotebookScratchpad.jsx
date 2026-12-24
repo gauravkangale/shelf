@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { uGet, uSet, userKey } from '../utils/userKey';
 import { getScratchpadContent, setScratchpadContent } from '../utils/scratchpadStore';
-import { useAlert } from '../context/AlertContext';
+import { useAlert } from '../context/useAlert';
 
 // Allocate identities only when the toolbar action is invoked. Independent
 // insertions must not share an ID even when they happen in the same millisecond.

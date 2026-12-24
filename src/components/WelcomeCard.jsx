@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Pencil, FileText, Trash2, Link2 } from 'lucide-react';
 import { uGet, uSet, uRemove } from '../utils/userKey';
-import { useAlert } from '../context/AlertContext';
+import { useAlert } from '../context/useAlert';
 
 const STORAGE_KEY = 'welcome_decoration_index';
 const CUSTOM_IMG_KEY = 'welcome_decoration_custom';

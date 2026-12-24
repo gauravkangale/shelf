@@ -85,3 +85,9 @@ The search extension verifies two case-insensitive matches via browser CSS
 highlights, single replacement, replacement of remaining matches, and reload
 persistence. Search operations depend only on their DOM inputs and now have
 a stable module-level identity. The candidate passed all 32 browser checks.
+
+The prompt-context extension confirms cancellation resets the prompt and a
+confirmed synthetic rename changes the displayed notebook title and persists
+after reload. The provider and consumer hook now reside in distinct modules
+sharing one context instance; the full candidate passed all 35 browser checks.
+This does not validate every prompt option or account-backed operation.

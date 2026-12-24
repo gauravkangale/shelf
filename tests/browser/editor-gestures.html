@@ -136,6 +136,20 @@ async function run(){
  await press('All');check('replace all updates remaining match',expanded().textContent==='gamma beta gamma.');
  const searchReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));w.location.reload();await searchReload;d=frame.contentDocument;await press('Expand Notebook');
  check('replacement persists after reload',(await poll(expanded,'search restored')).textContent==='gamma beta gamma.');
+ // The provider and hook must still share the same prompt context.
+ await press('Rename Selected Note');
+ const promptInput=await poll(()=>{const h=[...d.querySelectorAll('h4')].find(el=>el.textContent==='Rename Page');return h?.parentElement.parentElement.parentElement.querySelector('input');},'rename prompt');
+ const oldTitle=promptInput.value;
+ Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(promptInput,'Synthetic cancelled title');promptInput.dispatchEvent(new w.Event('input',{bubbles:true}));await wait(100);await press('Cancel');
+ await press('Rename Selected Note');
+ const reopened=await poll(()=>{const h=[...d.querySelectorAll('h4')].find(el=>el.textContent==='Rename Page');return h?.parentElement.parentElement.parentElement.querySelector('input');},'reopened prompt');
+ check('cancelled prompt restores previous title',reopened.value===oldTitle);
+ Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(reopened,'Synthetic renamed note');reopened.dispatchEvent(new w.Event('input',{bubbles:true}));await wait(100);
+ reopened.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait(150);
+ const titleVisible=()=>[...d.querySelectorAll('div, span')].some(el=>el.textContent.trim()==='Synthetic renamed note'&&el.getBoundingClientRect().width>0);
+ check('confirmed prompt updates visible title',titleVisible());
+ const renameReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));w.location.reload();await renameReload;d=frame.contentDocument;await press('Expand Notebook');
+ check('visible renamed title persists after reload',titleVisible());
  report('RESULT',failures.length?'FAIL: '+failures.join('; '):'PASS');
 }
 document.querySelector('#run').addEventListener('click',async()=>{out.textContent='Running';failures.length=0;try{await run();}catch(e){report('ERROR',e.message);report('RESULT','FAIL');}});

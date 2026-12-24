@@ -1,7 +1,7 @@
-import { createContext, useContext, useState } from 'react';
+import { useState } from 'react';
 import CustomAlertModal from '../components/CustomAlertModal';
 
-const AlertContext = createContext(null);
+import { AlertContext } from './useAlert';
 
 export function AlertProvider({ children }) {
     const [modalConfig, setModalConfig] = useState({
@@ -54,12 +54,4 @@ export function AlertProvider({ children }) {
             <CustomAlertModal {...modalConfig} />
         </AlertContext.Provider>
     );
-}
-
-export function useAlert() {
-    const context = useContext(AlertContext);
-    if (!context) {
-        throw new Error('useAlert must be used within an AlertProvider');
-    }
-    return context;
 }
