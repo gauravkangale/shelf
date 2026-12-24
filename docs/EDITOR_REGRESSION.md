@@ -72,3 +72,11 @@ The test verifies separate blocks, distinct nonempty sticky identities, and
 that the blocks and sticky identities survive reload. Historical IDs remain
 readable; no migration or UI design change is required. All 23 assertions
 passed on the identity-fix candidate.
+
+The group-controls extension verifies that a single click locks a group, locked
+items resist dragging, lock state survives reload, a single click unlocks the
+restored group, and ungrouping does not duplicate or lose paragraphs. Both
+the identity-checkpoint baseline and the delegated-handler candidate passed
+these checks. The complete candidate passed all 28 checks. Group interactions
+now use the existing editor delegation rather than duplicate native handlers
+attached to restored DOM nodes.

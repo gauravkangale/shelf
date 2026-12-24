@@ -70,10 +70,30 @@ async function run(){
      const other=inline.querySelector('.grouped-container');
      check('drag synced to inline editor',!!other&&other.style.left===live.style.left&&other.style.top===live.style.top);
      check('no transient gesture nodes/classes in synced HTML',inline.querySelectorAll('.lasso-selection-box,.lasso-selected').length===0);
+     live.querySelector('.lock-btn').click();await wait(150);
+     const locked=expanded().querySelector('.grouped-container');
+     check('one click locks group',locked.classList.contains('locked')&&locked.querySelector('.lock-icon-span').textContent==='Unlock');
+     const lockedRect=locked.getBoundingClientRect(), lockedLeft=locked.style.left, lockedTop=locked.style.top;
+     pointer(locked,'mousedown',lockedRect.left+15,lockedRect.top+15,1);
+     pointer(w,'mousemove',lockedRect.left+55,lockedRect.top+45,1);
+     pointer(w,'mouseup',lockedRect.left+55,lockedRect.top+45,0);await wait(150);
+     const still=expanded().querySelector('.grouped-container');
+     check('locked group stays in position',still.style.left===lockedLeft&&still.style.top===lockedTop);
+     const reloadGroup=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+     w.location.reload();await reloadGroup;d=frame.contentDocument;
+     await press('Expand Notebook');
+     const restoredGroup=await poll(()=>expanded()?.querySelector('.grouped-container'),'restored group');
+     check('locked group survives reload',restoredGroup.classList.contains('locked'));
+     restoredGroup.querySelector('.lock-btn').click();await wait(150);
+     const unlocked=expanded().querySelector('.grouped-container');
+     check('one click unlocks restored group',!unlocked.classList.contains('locked')&&unlocked.querySelector('.lock-icon-span').textContent==='Lock');
+     unlocked.querySelector('.ungroup-btn').click();await wait(150);
+     check('ungroup preserves exactly two paragraphs',expanded().querySelectorAll('.grouped-container').length===0&&expanded().querySelectorAll('p').length===2);
+
    }
  }
  // A second synthetic fixture exercises real image-selection and resize callbacks.
- await press('Lasso / Drag Selection Mode');
+ if(w.getComputedStyle(expanded()).cursor==='crosshair')await press('Lasso / Drag Selection Mode');
  const imageEditor=expanded();
  imageEditor.innerHTML='<p>Diagnostic image.</p><img src="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22120%22%20height=%2260%22%3E%3Crect%20width=%22120%22%20height=%2260%22%20fill=%22%23828f8c%22/%3E%3C/svg%3E" style="width:120px;height:auto" alt="Synthetic rectangle">';
  imageEditor.dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Diagnostic image fixture'}));

@@ -460,55 +460,6 @@ export default function NotebookScratchpad() {
         handleInput({ currentTarget: activeEditor });
     };
 
-    const setupGroupHandlers = (groupContainer) => {
-        const lockBtn = groupContainer.querySelector('.lock-btn');
-        const ungroupBtn = groupContainer.querySelector('.ungroup-btn');
-
-        if (lockBtn) {
-            lockBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                const isLocked = groupContainer.classList.toggle('locked');
-                const lockSpan = lockBtn.querySelector('.lock-icon-span');
-                if (lockSpan) lockSpan.innerHTML = isLocked ? 'Unlock' : 'Lock';
-                const activeEditor = isExpanded ? modalRef.current : inlineRef.current;
-                if (activeEditor) handleInput({ currentTarget: activeEditor });
-            });
-        }
-
-        if (ungroupBtn) {
-            ungroupBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                
-                const activeEditor = isExpanded ? modalRef.current : inlineRef.current;
-                if (!activeEditor) return;
-
-                const contentArea = groupContainer.querySelector('.group-content-area');
-                if (contentArea) {
-                    const children = Array.from(contentArea.children);
-                    const groupRect = groupContainer.getBoundingClientRect();
-                    const editorRect = activeEditor.getBoundingClientRect();
-                    const leftOffset = groupRect.left - editorRect.left + activeEditor.scrollLeft;
-                    const topOffset = groupRect.top - editorRect.top + activeEditor.scrollTop;
-
-                    children.forEach(child => {
-                        const childLeft = parseInt(child.style.left) || 0;
-                        const childTop = parseInt(child.style.top) || 0;
-                        
-                        child.style.position = 'absolute';
-                        child.style.left = `${leftOffset + childLeft}px`;
-                        child.style.top = `${topOffset + childTop}px`;
-                        
-                        activeEditor.appendChild(child);
-                    });
-                }
-                groupContainer.remove();
-                handleInput({ currentTarget: activeEditor });
-            });
-        }
-    };
-
     const handleGroupElements = (elements, groupId) => {
         if (elements.length === 0) return;
 
@@ -585,7 +536,6 @@ export default function NotebookScratchpad() {
         });
 
         activeEditor.appendChild(groupContainer);
-        setupGroupHandlers(groupContainer);
         setSelectedElements([]);
         handleInput({ currentTarget: activeEditor });
     };
@@ -756,32 +706,13 @@ export default function NotebookScratchpad() {
         };
     }, [isExpanded]);
 
-    // Reconnect handlers on dynamically loaded groups and stickies
-    useEffect(() => {
-        const activeEditor = isExpanded ? modalRef.current : inlineRef.current;
-        if (!activeEditor) return;
-
-        const groups = activeEditor.querySelectorAll('.grouped-container');
-        groups.forEach(group => {
-            if (!group.dataset.handlersAttached) {
-                setupGroupHandlers(group);
-                group.dataset.handlersAttached = 'true';
-            }
-        });
-
-        // Event delegation for focus in
-        const handleFocusIn = (e) => {
-            const sticky = e.target.closest('.sticky-note-container');
-            if (sticky) {
-                window.activeStickyNoteId = sticky.id;
-            }
-        };
-
-        activeEditor.addEventListener('focusin', handleFocusIn);
-        return () => {
-            activeEditor.removeEventListener('focusin', handleFocusIn);
-        };
-    }, [content, isExpanded, modalRef.current, inlineRef.current]);
+    // Group clicks are already handled by the editor's delegated onClick.
+    // Focus delegation also works for restored nodes without attaching native
+    // listeners or storing listener bookkeeping in notebook HTML.
+    const handleEditorFocus = (event) => {
+        const sticky = event.target.closest('.sticky-note-container');
+        if (sticky) window.activeStickyNoteId = sticky.id;
+    };
 
     const handleImportSharedView = () => {
         if (!sharedScrapbook) return;
@@ -2961,6 +2892,7 @@ export default function NotebookScratchpad() {
                     onKeyDown={handleKeyDown}
                     onKeyUp={handleKeyUp}
                     onClick={handleEditorClick}
+                    onFocus={handleEditorFocus}
                     placeholder="Jot down quick study notes, links, or clips..."
                     className={`scratchpad-editor ${paperStyle}`}
                     spellCheck={spellcheck}
@@ -4881,6 +4813,7 @@ export default function NotebookScratchpad() {
                             onKeyDown={handleKeyDown}
                             onKeyUp={handleKeyUp}
                             onClick={handleEditorClick}
+                            onFocus={handleEditorFocus}
                             placeholder="Write your thoughts, paste codes, or draft ideas..."
                             className={`scratchpad-editor ${paperStyle}`}
                             spellCheck={spellcheck}
