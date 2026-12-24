@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/React-19-18181B?style=flat-square&logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/Vite-8-18181B?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
   <img src="https://img.shields.io/badge/Express-Backend-18181B?style=flat-square&logo=express&logoColor=white" alt="Express" />
-  <img src="https://img.shields.io/badge/SQLite-better--sqlite3-18181B?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
+  <img src="https://img.shields.io/badge/PostgreSQL-Neon-18181B?style=flat-square&logo=postgresql&logoColor=white" alt="Neon PostgreSQL" />
   <img src="https://img.shields.io/badge/Auth-JWT-18181B?style=flat-square&logo=jsonwebtokens&logoColor=white" alt="JWT Auth" />
   <img src="https://img.shields.io/badge/Hosting-Firebase-18181B?style=flat-square&logo=firebase&logoColor=white" alt="Firebase Hosting" />
 </p>
@@ -60,7 +60,7 @@
     </tr>
     <tr>
       <td><strong>Database</strong></td>
-      <td><code>SQLite</code> (better-sqlite3)</td>
+      <td><code>PostgreSQL</code> (Neon serverless driver)</td>
     </tr>
     <tr>
       <td><strong>Styling</strong></td>
@@ -78,7 +78,7 @@
 
 ### `02` &nbsp; Technical Overview & Features
 
-Built on **React 19**, **Express**, and **SQLite**, Shelf brings books, bookmarks, daily notes, and a reading timer into one unified browser workspace. React renders the reactive interface while Express and SQLite support user accounts, social graphs, and real-time synced data.
+Built on **React 19**, **Express**, and **Neon PostgreSQL**, Shelf brings books, bookmarks, daily notes, and a reading timer into one unified browser workspace. The backend uses Neon for database-backed features when configured; a local JSON-backed fallback is available for development without a database URL.
 
 **Core Capabilities**
 
@@ -118,7 +118,7 @@ Built on **React 19**, **Express**, and **SQLite**, Shelf brings books, bookmark
 ### `04` &nbsp; Installation
 
 <details open>
-<summary><strong>Local Development Setup</strong> &nbsp;·&nbsp; <sub>Prerequisites: Node.js &gt;= 18 · npm &gt;= 9</sub></summary>
+<summary><strong>Local Development Setup</strong> &nbsp;·&nbsp; <sub>Prerequisites: Node.js 24 LTS (recommended) or 22.13+ within the 22.x series · npm</sub></summary>
 
 <br />
 
@@ -139,7 +139,7 @@ Built on **React 19**, **Express**, and **SQLite**, Shelf brings books, bookmark
     <tr>
       <td><code>02</code></td>
       <td><strong>Install dependencies</strong></td>
-      <td><code>npm install &amp;&amp; cd server &amp;&amp; npm install &amp;&amp; cd ..</code></td>
+      <td><code>npm ci &amp;&amp; npm ci --prefix server</code></td>
     </tr>
     <tr>
       <td><code>03</code></td>
@@ -149,7 +149,7 @@ Built on **React 19**, **Express**, and **SQLite**, Shelf brings books, bookmark
     <tr>
       <td><code>04</code></td>
       <td><strong>Configure <code>server/.env</code></strong></td>
-      <td><code>printf "PORT=3001\nJWT_SECRET=your_super_secret_key\n" &gt; server/.env</code></td>
+      <td><code>printf "PORT=3001\nJWT_SECRET=%s\n" "$(node -p 'require(&quot;crypto&quot;).randomBytes(32).toString(&quot;hex&quot;)')" &gt; server/.env</code></td>
     </tr>
     <tr>
       <td><code>05</code></td>
@@ -158,11 +158,24 @@ Built on **React 19**, **Express**, and **SQLite**, Shelf brings books, bookmark
     </tr>
     <tr>
       <td><code>06</code></td>
-      <td><strong>Deploy to Firebase</strong></td>
-      <td><code>npm run build &amp;&amp; firebase deploy</code></td>
+      <td><strong>Verify changes</strong></td>
+      <td><code>npm test &amp;&amp; npm run build</code></td>
     </tr>
   </tbody>
 </table>
+
+
+
+**Environment configuration**
+
+Create the two environment files on a fresh checkout only; preserve existing values in your own installation.
+
+- Root `.env`: `VITE_API_BASE_URL=http://localhost:3001` points the frontend at the local backend. Vite exposes `VITE_*` variables to the browser, so never store secrets there.
+- `server/.env`: use a randomly generated `JWT_SECRET` and the local `PORT=3001`. Never commit this file or use the development secret in production.
+- Optional backend integrations: `DATABASE_URL` (Neon PostgreSQL), `RESEND_API_KEY` and `FROM_EMAIL` (email delivery), and `GOOGLE_CLIENT_ID` (Google sign-in). Without these, the local fallback does not provide the full hosted experience. Use disposable test data.
+- A production Firebase build requires a separately deployed backend and the correct production API URL. A localhost configuration is not suitable for public hosting.
+
+Open the Vite URL printed by `npm run dev` (normally http://localhost:5173). The backend starts on port 3001.
 
 </details>
 
