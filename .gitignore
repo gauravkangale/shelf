@@ -25,3 +25,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local development database and per-user runtime files
+/server/db_persisted.json
+/server/shelf-books/
