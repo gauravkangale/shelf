@@ -70,7 +70,9 @@ export default function BookmarksSection() {
               },
               body: JSON.stringify({ bookmarks: INITIAL_SHORTCUTS })
             });
-          } catch (e) {}
+          } catch {
+            // Keep the local bookmarks when the optional server sync fails.
+          }
         }
         return;
       }
@@ -121,7 +123,9 @@ export default function BookmarksSection() {
               },
               body: JSON.stringify({ bookmarks: INITIAL_SHORTCUTS })
             });
-          } catch (e) {}
+          } catch {
+            // Keep the local bookmarks when the optional server sync fails.
+          }
         }
         return;
       }

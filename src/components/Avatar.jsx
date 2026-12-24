@@ -4,7 +4,6 @@ import React from 'react';
 function Avatar({ user, size = 36 }) {
   if (!user) return null;
   const name = user.name || user.username || 'U';
-  const initial = name.charAt(0).toUpperCase();
 
   // Handle various formats for avatar_url
   let avatarSrc = null;

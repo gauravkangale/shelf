@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { THEME_COLOR_ROLES } from "../utils/themePresets";
-import { Pencil, Sun, Moon, X, Plus, Trash2, Check } from "lucide-react";
+import { Pencil, Sun, Moon, Plus, Trash2, Check } from "lucide-react";
 import { uGet, uSet } from "../utils/userKey";
 import NotebookScratchpad from "./NotebookScratchpad";
 import { useAlert } from "../context/AlertContext";
@@ -8,8 +8,8 @@ import { useAlert } from "../context/AlertContext";
 export default function DesktopNeumorphicDashboard({ username }) {
     const { cAlert } = useAlert();
     const [time, setTime] = useState(new Date());
-    const [weather, setWeather] = useState(null);
-    const [cryptoData, setCryptoData] = useState(null);
+    const [, setWeather] = useState(null);
+    const [, setCryptoData] = useState(null);
     const [newsData, setNewsData] = useState(null);
     const [image, setImage] = useState(() => uGet('dashboard_image') || null);
     const fileInputRef = React.useRef(null);
@@ -106,9 +106,9 @@ export default function DesktopNeumorphicDashboard({ username }) {
                     }
                 }
 
-                // eslint-disable-next-line no-unused-vars
-                // eslint-disable-next-line no-empty
-            } catch (err) { }
+            } catch {
+                // Keep the locally stored dashboard image if preference retrieval fails.
+            }
         };
         fetchPrefs();
     }, []);
@@ -130,16 +130,11 @@ export default function DesktopNeumorphicDashboard({ username }) {
     const currentMonth = months[time.getMonth()];
     const formattedDate = `${time.getFullYear()}/${String(time.getMonth() + 1).padStart(2, '0')}/${String(time.getDate()).padStart(2, '0')}`;
 
-    const startOfYear = new Date(time.getFullYear(), 0, 1);
-    const endOfYear = new Date(time.getFullYear() + 1, 0, 1);
-    const yearProgress = Math.floor(((time - startOfYear) / (endOfYear - startOfYear)) * 100);
-
     const currentHours = time.getHours();
     const currentMinutes = time.getMinutes();
     const elapsedMinutes = currentHours * 60 + currentMinutes;
     const totalMinutesInDay = 24 * 60;
     const dayProgress = Math.floor((elapsedMinutes / totalMinutesInDay) * 100);
-    const dayRemaining = 100 - dayProgress;
 
     const getGreetingIcon = () => {
         const hrs = time.getHours();
@@ -249,7 +244,6 @@ export default function DesktopNeumorphicDashboard({ username }) {
     const firstDay = new Date(calendarYear, calendarMonth, 1).getDay();
 
     const outerShadow = `var(--shadow-md)`;
-    const innerShadow = `none`;
 
     useEffect(() => {
         const fetchWeather = async () => {
@@ -536,8 +530,7 @@ export default function DesktopNeumorphicDashboard({ username }) {
                             cursor: "pointer",
                             display: "flex",
                             alignItems: "center",
-                            justifyContent: "center",
-                            cursor: "pointer"
+                            justifyContent: "center"
                         }}
                         onClick={(e) => {
                             e.stopPropagation();

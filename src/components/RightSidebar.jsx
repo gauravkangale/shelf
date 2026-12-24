@@ -1,6 +1,5 @@
 import React from 'react';
-import { Pencil, CircleX, AlertTriangle, X } from 'lucide-react';
-import { createPortal } from 'react-dom';
+import { Pencil, CircleX } from 'lucide-react';
 import ProfileSwitcher from './ProfileSwitcher';
 import CalendarTimeline from './CalendarTimeline';
 import FriendsList from './FriendsList';
@@ -92,17 +91,6 @@ export default function RightSidebar({
     }
   };
 
-  const isLoggedIn = React.useMemo(() => {
-    const usersJson = localStorage.getItem('registered_users');
-    if (!usersJson) return false;
-    try {
-      const users = JSON.parse(usersJson);
-      return users.some(u => u.email === activeProfile.email);
-      // eslint-disable-next-line no-unused-vars
-    } catch (e) {
-      return false;
-    }
-  }, [activeProfile]);
 
   React.useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

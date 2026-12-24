@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { UserPlus, UserCheck, UserMinus, ArrowLeft, Loader2, LogIn } from 'lucide-react';
 import { applyTheme, DEFAULT_THEME_KEY } from '../utils/themePresets';
 import { useAlert } from '../context/AlertContext';

@@ -98,7 +98,9 @@ export default function Homepage({
               },
               body: JSON.stringify({ shortcuts: INITIAL_SHORTCUTS })
             });
-          } catch (e) {}
+          } catch {
+            // Keep the local shortcuts when the optional server sync fails.
+          }
         }
         return;
       }

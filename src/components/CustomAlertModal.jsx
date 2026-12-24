@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { AlertCircle, HelpCircle, Link2, Image, RotateCcw, Trash2 } from 'lucide-react';
 
 export default function CustomAlertModal({

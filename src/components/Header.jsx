@@ -460,7 +460,7 @@ export default function Header({
             setSuggestions(data[1].slice(0, 5));
             setShowSuggestions(true);
           }
-        } catch (_) { /* ignore */ }
+        } catch { /* Ignore a malformed suggestion response; always remove the callback below. */ }
         delete window[callbackName];
         if (script.parentNode) script.parentNode.removeChild(script);
       };

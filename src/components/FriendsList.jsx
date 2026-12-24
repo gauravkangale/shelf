@@ -7,7 +7,6 @@ import { userKey } from '../utils/userKey';
 import { cachedFetch, invalidateCache, getCached } from '../utils/apiCache';
 import Avatar from './Avatar';
 
-const GRP_CACHE = 'fl_cached_groups';
 const TM_CACHE = 'fl_cached_teammates';
 
 function formatRelativeTime(dateString) {

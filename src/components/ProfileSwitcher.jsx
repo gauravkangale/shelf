@@ -27,7 +27,6 @@ export default function ProfileSwitcher({
   newProfileAccAvatar,
   // eslint-disable-next-line no-unused-vars
   setNewProfileAccAvatar,
-  setActiveTab,
   handleCompleteLogout
 }) {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);

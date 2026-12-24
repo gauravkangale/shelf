@@ -50,7 +50,7 @@ export default function NotebookScratchpad() {
                     return decoded.pages;
                 }
             }
-        } catch (e) { }
+        } catch { /* Malformed share data falls through to the saved local pages. */ }
 
         try {
             const key = userKey('shelf_notebook_pages');
@@ -59,7 +59,7 @@ export default function NotebookScratchpad() {
                 const parsed = JSON.parse(stored);
                 if (Array.isArray(parsed) && parsed.length > 0) return parsed;
             }
-        } catch (e) { }
+        } catch { /* Malformed saved pages fall through to the legacy scratchpad. */ }
 
         try {
             const key = userKey('shelf_notebook_scratchpad_html');
@@ -88,7 +88,7 @@ export default function NotebookScratchpad() {
                     return decoded.pages[0].content;
                 }
             }
-        } catch (e) { }
+        } catch { /* Malformed share data falls through to the selected local page. */ }
 
         return pages[0]?.content || '';
     });
@@ -108,13 +108,13 @@ export default function NotebookScratchpad() {
                 const decoded = JSON.parse(jsonStr);
                 if (decoded && decoded.pages) return decoded;
             }
-        } catch (e) { }
+        } catch { /* A malformed share is not a shared view. */ }
         return null;
     });
 
     const [copied, setCopied] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
-    const [pagesSidebarOpen, setPagesSidebarOpen] = useState(() => uGet('shelf_notebook_sidebar_open') !== false);
+    const [pagesSidebarOpen] = useState(() => uGet('shelf_notebook_sidebar_open') !== false);
     const [pagesSidebarMinimized, setPagesSidebarMinimized] = useState(() => uGet('shelf_notebook_sidebar_minimized') || false);
     const [bulkDeleteMode, setBulkDeleteMode] = useState(false);
     const [checkedPageIds, setCheckedPageIds] = useState([]);
@@ -200,9 +200,6 @@ export default function NotebookScratchpad() {
 
     const inlineRef = useRef(null);
     const modalRef = useRef(null);
-    const penColorInputRef = useRef(null);
-    const highlightColorInputRef = useRef(null);
-    const sheetColorInputRef = useRef(null);
     const [showMoreSettings, setShowMoreSettings] = useState(false);
     const [activeImageElement, setActiveImageElement] = useState(null);
     const { cAlert, cConfirm, cPrompt } = useAlert();
@@ -284,7 +281,7 @@ export default function NotebookScratchpad() {
                 const pagesKey = userKey('shelf_notebook_pages');
                 localStorage.setItem(pagesKey, JSON.stringify(updated));
 
-                let newIdx = currentPageIndex;
+                let newIdx;
                 if (currentPageIndex >= updated.length) {
                     newIdx = updated.length - 1;
                 } else if (currentPageIndex === index) {
@@ -322,7 +319,7 @@ export default function NotebookScratchpad() {
                 const pagesKey = userKey('shelf_notebook_pages');
                 localStorage.setItem(pagesKey, JSON.stringify(updated));
 
-                let newIdx = currentPageIndex;
+                let newIdx;
                 const currentPageId = pages[currentPageIndex]?.id;
                 if (checkedPageIds.includes(currentPageId)) {
                     newIdx = 0;
@@ -849,7 +846,7 @@ export default function NotebookScratchpad() {
             }).catch(() => {
                 cPrompt('Share Link', 'Copy this share link:', shareUrl).then(() => { });
             });
-        } catch (err) {
+        } catch {
             cAlert('Error', 'Failed to generate interactive scrapbook share link.');
         }
     };
@@ -898,7 +895,7 @@ export default function NotebookScratchpad() {
                     if (activeNode) {
                         activeNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }
-                } catch (e) { }
+                } catch { /* Selection scrolling is best effort when a range disappears. */ }
             }
             return;
         }
@@ -932,7 +929,7 @@ export default function NotebookScratchpad() {
                 const sel = window.getSelection();
                 sel.removeAllRanges();
                 sel.addRange(activeRange);
-            } catch (e) { }
+            } catch { /* A stale selection range may disappear during editing. */ }
 
             const activeNode = activeRange.startContainer.parentElement;
             if (activeNode) {
@@ -1042,7 +1039,7 @@ export default function NotebookScratchpad() {
                         return;
                     }
                 }
-            } catch (e) { }
+            } catch { /* Unreadable stored pages fall through to the saved scratchpad. */ }
 
             try {
                 const key = userKey('shelf_notebook_scratchpad_html');
@@ -1115,7 +1112,7 @@ export default function NotebookScratchpad() {
                             setContent(newContent);
                         }
                     }
-                } catch (e) { }
+                } catch { /* Retain current content if the saved page list cannot be parsed. */ }
             } else {
                 const key = userKey('shelf_notebook_scratchpad_html');
                 const savedContent = await getScratchpadContent(key);
@@ -1310,7 +1307,7 @@ export default function NotebookScratchpad() {
                     foreColor: document.queryCommandValue('foreColor') || 'rgb(0, 0, 0)',
                     backColor: document.queryCommandValue('backColor') || 'transparent'
                 });
-            } catch (e) {
+            } catch {
                 // Out of range, ignore
             }
         };
@@ -1386,7 +1383,7 @@ export default function NotebookScratchpad() {
             try {
                 sel.removeAllRanges();
                 sel.addRange(savedSelectionRef.current);
-            } catch (e) { }
+            } catch { /* Ignore a saved selection that is no longer in the document. */ }
         }
     };
 
@@ -1424,7 +1421,7 @@ export default function NotebookScratchpad() {
                     foreColor: document.queryCommandValue('foreColor') || 'rgb(0,0,0)',
                     backColor: document.queryCommandValue('backColor') || 'transparent'
                 }));
-            } catch (err) { }
+            } catch { /* Toolbar state retains its last values if the selection is invalid. */ }
         }, 10);
     };
 
@@ -1985,7 +1982,7 @@ export default function NotebookScratchpad() {
                 const color = MULTI_COLORS[multiColorIndexRef.current % MULTI_COLORS.length];
                 document.execCommand('foreColor', false, color);
                 multiColorIndexRef.current += 1;
-            } catch (err) { }
+            } catch { /* If browser formatting is unavailable, leave the typed text intact. */ }
         } else if (!isMultiColor && activePenColor && e.key && !e.ctrlKey && !e.metaKey && !e.altKey) {
             // Sticky pen color formatting
             const isPrintable = e.key.length === 1;
@@ -1996,7 +1993,7 @@ export default function NotebookScratchpad() {
                     if (!isColorActive(currentSelectionColor, activePenColor)) {
                         document.execCommand('foreColor', false, activePenColor);
                     }
-                } catch (err) { }
+                } catch { /* If browser formatting is unavailable, leave the typed text intact. */ }
             }
         }
 
@@ -2086,7 +2083,7 @@ export default function NotebookScratchpad() {
                 foreColor: document.queryCommandValue('foreColor') || 'rgb(0, 0, 0)',
                 backColor: document.queryCommandValue('backColor') || 'transparent'
             });
-        } catch (err) { }
+        } catch { /* Toolbar state retains its last values if the selection is invalid. */ }
 
         // Auto link detection when space or enter is pressed
         if (e.key === ' ' || e.key === 'Enter') {
@@ -2254,7 +2251,7 @@ export default function NotebookScratchpad() {
                     backgroundAttachment: 'local',
                     backgroundColor: colorVal
                 };
-            case 'seyes':
+            case 'seyes': {
                 const rule8 = `${spacingVal / 4}px`;
                 const rule16 = `${spacingVal / 2}px`;
                 const rule24 = `${(spacingVal * 3) / 4}px`;
@@ -2271,6 +2268,7 @@ export default function NotebookScratchpad() {
                     backgroundAttachment: 'local',
                     backgroundColor: colorVal
                 };
+            }
             case 'isometric':
                 return {
                     background: `
@@ -2361,14 +2359,8 @@ export default function NotebookScratchpad() {
 
 
 
-    const inlineSpacing = 24;
-    const inlineOpacity = 30;
-    const inlineLineStyle = 'solid';
-    const inlinePaperColor = 'var(--surface-bg)';
-    const inlineThickness = 1.2;
 
     const textPaddingInline = paperStyle === 'lines' ? '32px 12px 12px 48px' : '32px 12px 12px 16px';
-    const textPaddingModal = '20px 60px 60px 60px';
 
     const getBtnStyle = (isActive) => {
         return {

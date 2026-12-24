@@ -116,9 +116,9 @@ export default function WelcomeCard({ activeProfileName, setActiveTab }) {
           uSet(UPLOADED_RESOURCE_KEY, p.uploadedResource);
         }
       }
-  // eslint-disable-next-line no-empty
-  // eslint-disable-next-line no-unused-vars
-    } catch (err) { }
+    } catch {
+      // Remote preferences are optional; keep the local copy on network failure.
+    }
   };
 
   // When account switches, fetch from database for new user
@@ -149,21 +149,11 @@ export default function WelcomeCard({ activeProfileName, setActiveTab }) {
         },
         body: JSON.stringify({ preferences: newPrefs })
       });
-  // eslint-disable-next-line no-empty
-  // eslint-disable-next-line no-unused-vars
-    } catch (err) { }
+    } catch {
+      // Remote preferences are optional; keep the local copy on network failure.
+    }
   };
 
-  const menuItemStyle = {
-    width: "100%",
-    border: "none",
-    background: "transparent",
-    padding: "8px 10px",
-    cursor: "pointer",
-    borderRadius: "6px",
-    textAlign: "left",
-    fontSize: "13px"
-  };
   const handleMouseMove = (e) => {
     if (!graphicRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -171,12 +161,6 @@ export default function WelcomeCard({ activeProfileName, setActiveTab }) {
     const y = (e.clientY - rect.top) / rect.height - 0.5;
     graphicRef.current.style.transform = `rotateX(${-y * 35}deg) rotateY(${x * 35}deg) scale(1.06)`;
     graphicRef.current.style.transition = 'transform 0.1s ease-out';
-  };
-  const iconStyle = {
-    width: "14px",
-    height: "14px",
-    color: "var(--forest, #e85d56)",
-    flexShrink: 0
   };
 
   const handleMouseLeave = () => {
