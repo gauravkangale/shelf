@@ -19,7 +19,7 @@ export default function NotebookScratchpad() {
             const hash = window.location.hash;
             let match = hash.match(/[?&]scrapbook=([^&]+)/);
             if (!match) {
-                match = hash.match(/\/scrapbook-([^\/?&]+)/);
+                match = hash.match(/\/scrapbook-([^/?&]+)/);
             }
             if (!match) {
                 const searchParams = new URLSearchParams(window.location.search);
@@ -218,40 +218,6 @@ export default function NotebookScratchpad() {
         setContent('');
     };
 
-    const handleRenamePage = () => {
-        const currentTitle = pages[currentPageIndex]?.title || 'new note';
-        cPrompt('Rename Page', 'Enter new title:', currentTitle).then((newTitle) => {
-            if (newTitle && newTitle.trim()) {
-                const updated = [...pages];
-                updated[currentPageIndex] = {
-                    ...updated[currentPageIndex],
-                    title: newTitle.trim()
-                };
-                setPages(updated);
-                const pagesKey = userKey('shelf_notebook_pages');
-                localStorage.setItem(pagesKey, JSON.stringify(updated));
-            }
-        });
-    };
-
-    const handleDeletePage = () => {
-        if (pages.length <= 1) {
-            cAlert('Error', 'Cannot delete the last remaining page.');
-            return;
-        }
-        cConfirm('Delete Page', 'Are you sure you want to delete this page?').then((confirmed) => {
-            if (confirmed) {
-                const updated = pages.filter((_, idx) => idx !== currentPageIndex);
-                setPages(updated);
-                const pagesKey = userKey('shelf_notebook_pages');
-                localStorage.setItem(pagesKey, JSON.stringify(updated));
-                const newIdx = Math.max(0, currentPageIndex - 1);
-                setCurrentPageIndex(newIdx);
-                setContent(updated[newIdx].content || '');
-            }
-        });
-    };
-
     const handleRenamePageAtIndex = (index) => {
         const currentTitle = pages[index]?.title || 'new note';
         cPrompt('Rename Page', 'Enter new title:', currentTitle).then((newTitle) => {
@@ -336,10 +302,6 @@ export default function NotebookScratchpad() {
         });
     };
 
-    const handleExitSharedView = () => {
-        window.location.hash = window.location.hash.split('?')[0].split('/')[0];
-    };
-
     const stickyThemes = {
         '#fef08a': { bg: '#fef08a', border: '#1e293b', shadow: '#ca8a04', text: '#1e293b' }, // Yellow note, solid yellow shadow
         '#bbf7d0': { bg: '#bbf7d0', border: '#1e293b', shadow: '#15803d', text: '#1e293b' }, // Green note, solid green shadow
@@ -366,30 +328,6 @@ export default function NotebookScratchpad() {
                     handleInput({ currentTarget: activeEditor });
                 }
             }
-        }
-    };
-
-    const setupStickyHandlers = (sticky) => {
-        const deleteBtn = sticky.querySelector('.sticky-delete-btn');
-        if (deleteBtn) {
-            deleteBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                sticky.remove();
-                const activeEditor = isExpanded ? modalRef.current : inlineRef.current;
-                if (activeEditor) handleInput({ currentTarget: activeEditor });
-            });
-        }
-
-        const body = sticky.querySelector('.sticky-note-body');
-        if (body) {
-            body.addEventListener('focus', () => {
-                window.activeStickyNoteId = sticky.id;
-            });
-            body.addEventListener('input', () => {
-                const activeEditor = isExpanded ? modalRef.current : inlineRef.current;
-                if (activeEditor) handleInput({ currentTarget: activeEditor });
-            });
         }
     };
 
@@ -943,7 +881,7 @@ export default function NotebookScratchpad() {
         highlightRanges(ranges, activeIdx);
     };
 
-    const removeSearchHighlights = (element) => {
+    const removeSearchHighlights = () => {
         if (CSS.highlights) {
             CSS.highlights.delete('search-results');
             CSS.highlights.delete('active-search-result');
@@ -1365,13 +1303,6 @@ export default function NotebookScratchpad() {
     // Saved selection for toolbar actions (selecting text then clicking toolbar loses focus)
     const savedSelectionRef = React.useRef(null);
 
-    const saveSelection = () => {
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0) {
-            savedSelectionRef.current = sel.getRangeAt(0).cloneRange();
-        }
-    };
-
     const restoreSelection = () => {
         const activeRef = isExpanded ? modalRef : inlineRef;
         // Focus the editor first so addRange doesn't silently fail
@@ -1645,7 +1576,7 @@ export default function NotebookScratchpad() {
             editor.normalize();
             handleInput({ currentTarget: editor });
             setActiveMatchIndex(0);
-            removeSearchHighlights(editor);
+            removeSearchHighlights();
         } else {
             // Replace the currently active match
             const idx = Math.max(0, Math.min(activeMatchIndex, ranges.length - 1));
@@ -1667,7 +1598,7 @@ export default function NotebookScratchpad() {
                 highlightRanges(newRanges, newIdx);
             } else {
                 setActiveMatchIndex(0);
-                removeSearchHighlights(editor);
+                removeSearchHighlights();
             }
         }
     };

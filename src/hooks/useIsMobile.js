@@ -1,32 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
+import { createViewportStore } from '../utils/viewportStore';
 
-/**
- * Returns true when the viewport width is <= breakpoint (default 768px).
- * Used to conditionally remove the desktop sidebar margin on mobile.
- */
+/** True when the viewport matches the configured maximum width (default 768px). */
 export function useIsMobile(breakpoint = 768) {
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' ? window.innerWidth <= breakpoint : false
-  );
-
-  useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${breakpoint}px)`);
-    const handler = (e) => setIsMobile(e.matches);
-    // Modern browsers
-    if (mql.addEventListener) {
-      mql.addEventListener('change', handler);
-    } else {
-      mql.addListener(handler);
-    }
-    setIsMobile(mql.matches);
-    return () => {
-      if (mql.removeEventListener) {
-        mql.removeEventListener('change', handler);
-      } else {
-        mql.removeListener(handler);
-      }
-    };
-  }, [breakpoint]);
-
-  return isMobile;
+  const viewport = useMemo(() => createViewportStore(
+    typeof window !== 'undefined' ? query => window.matchMedia(query) : null,
+    breakpoint,
+  ), [breakpoint]);
+  return useSyncExternalStore(viewport.subscribe, viewport.getSnapshot, viewport.getServerSnapshot);
 }

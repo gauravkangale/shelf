@@ -1,5 +1,5 @@
   // eslint-disable-next-line no-unused-vars
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Pencil, Trash2, CheckSquare, Check, X, Plus } from 'lucide-react';
 import { BOOK_COLORS, INITIAL_SHORTCUTS } from '../constants';
 import BookShortcutModal from './BookShortcutModal';
@@ -162,7 +162,7 @@ export default function BookmarksSection() {
   }, []);
 
   // Sync bookmarks to DB
-  const syncBookmarksToDB = async (list) => {
+  const syncBookmarksToDB = useCallback(async (list) => {
     const token = localStorage.getItem('shelf_auth_token');
     if (!token) return;
     try {
@@ -175,14 +175,14 @@ export default function BookmarksSection() {
         body: JSON.stringify({ bookmarks: list })
       });
     } catch { /* offline — localStorage is the fallback */ }
-  };
+  }, [API]);
 
   // Save bookmarks (localStorage + DB)
-  const saveBookmarksList = (newList) => {
+  const saveBookmarksList = useCallback((newList) => {
     setBookmarks(newList);
     uSet(SHORTCUTS_KEY, newList);
     syncBookmarksToDB(newList);
-  };
+  }, [syncBookmarksToDB]);
 
   // Selection mode states
   const [selectMode, setSelectMode] = useState(false);
@@ -310,7 +310,7 @@ export default function BookmarksSection() {
     };
     window.addEventListener('delete-bookmark', handler);
     return () => window.removeEventListener('delete-bookmark', handler);
-  }, [bookmarks]);
+  }, [bookmarks, saveBookmarksList]);
 
   // HTML5 Drag and Drop handlers
   const handleDragStart = (e, index) => {
