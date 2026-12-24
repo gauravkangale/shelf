@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
 import {
     Copy, Maximize2, X, Check, Bold, Italic, Underline,
     Undo, Redo, Heading1, Heading2, Strikethrough,
@@ -314,9 +314,13 @@ export default function NotebookScratchpad() {
                 parent.normalize();
             }
         });
-        const images = clone.querySelectorAll('img');
-        images.forEach(img => {
-            img.classList.remove('selected-for-resize');
+        // Selection rectangles and highlight classes belong to the current gesture,
+        // not to the notebook document. Excluding them keeps a React rerender
+        // from replacing the live editor nodes during a drag.
+        clone.querySelectorAll('.lasso-selection-box').forEach(box => box.remove());
+        clone.querySelectorAll('.lasso-selected, .selected-for-resize').forEach(node => {
+            node.classList.remove('lasso-selected', 'selected-for-resize');
+            if (!node.className) node.removeAttribute('class');
         });
         return clone.innerHTML;
     };
@@ -675,8 +679,13 @@ export default function NotebookScratchpad() {
             activeEditor.removeEventListener('mousedown', handleMouseDown);
             window.removeEventListener('mousemove', handleMouseMove);
             window.removeEventListener('mouseup', handleMouseUp);
+            // Remove transient selection geometry if the gesture is interrupted.
+            selectionBox?.remove();
         };
-    }, [isLassoMode, isExpanded, modalRef.current, inlineRef.current]);
+    }, [isLassoMode, isExpanded]);
+
+    // Use the latest document/page state when an attached drag handler saves.
+    const commitDrag = useEffectEvent((editor) => handleInput({ currentTarget: editor }));
 
     // Group & Sticky note dragging listener
     useEffect(() => {
@@ -726,7 +735,7 @@ export default function NotebookScratchpad() {
 
             if (dragTarget.hasMoved) {
                 e.preventDefault();
-                handleInput({ currentTarget: activeEditor });
+                commitDrag(activeEditor);
             }
             dragTarget = null;
         };
@@ -740,7 +749,7 @@ export default function NotebookScratchpad() {
             window.removeEventListener('mousemove', handleMouseMove);
             window.removeEventListener('mouseup', handleMouseUp);
         };
-    }, [isExpanded, modalRef.current, inlineRef.current]);
+    }, [isExpanded]);
 
     // Reconnect handlers on dynamically loaded groups and stickies
     useEffect(() => {
@@ -1191,7 +1200,7 @@ export default function NotebookScratchpad() {
     const setInlineRef = (el) => {
         inlineRef.current = el;
         if (el) {
-            if (el.innerHTML !== content) {
+            if (getCleanHTML(el) !== content) {
                 el.innerHTML = content;
             }
             if (findText) {
@@ -1203,7 +1212,7 @@ export default function NotebookScratchpad() {
     const setModalRef = (el) => {
         modalRef.current = el;
         if (el) {
-            if (el.innerHTML !== content) {
+            if (getCleanHTML(el) !== content) {
                 el.innerHTML = content;
             }
             if (findText) {

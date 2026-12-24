@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shelf isolated editor diagnostics</title>
+<style>body{font:14px system-ui;margin:12px} iframe{width:100%;height:700px;border:1px solid #aaa}pre{white-space:pre-wrap}</style>
+<h1>Shelf isolated editor diagnostics</h1>
+<p>Run only on a fresh local guest origin with a disposable test fixture and a nonproduction backend URL. No real user data.</p>
+<button id="run">Run synthetic editor checks</button>
+<pre id="out">Ready.</pre>
+<iframe id="app" title="Disposable local Shelf fixture"></iframe>
+<script type="module">
+const frame = document.querySelector('#app'), out = document.querySelector('#out');
+const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+const poll = async (find, label) => {
+  for(let i=0;i<80;i++){let v=find();if(v)return v;await wait(50);}
+  throw Error('Timed out: '+label);
+};
+function report(label,value){out.textContent += '\n'+label+': '+JSON.stringify(value);}
+const failures=[];
+function check(label, value){report(label,value?'PASS':'FAIL'); if(!value)failures.push(label);}
+async function run(){
+ if(!['127.0.0.1','localhost'].includes(location.hostname))throw Error('Require isolated loopback origin');
+ if(localStorage.length!==0)throw Error('Use a fresh, disposable loopback origin; existing storage will not be overwritten.');
+ const load=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+ frame.src='/#timer';await load;
+ const w=frame.contentWindow;let d=frame.contentDocument;
+ if(w.location.origin!==location.origin)throw Error('Unexpected fixture origin');
+ const button=title=>Array.from(d.querySelectorAll('button')).find(el=>el.title===title||el.getAttribute('aria-label')===title||el.textContent.trim()===title);
+ const press=async(title)=>{const btn=await poll(()=>button(title),title);btn.dispatchEvent(new w.MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0}));btn.dispatchEvent(new w.MouseEvent('mouseup',{bubbles:true,cancelable:true,button:0}));btn.click();await wait(100);};
+ const expanded=()=>Array.from(d.querySelectorAll('.scratchpad-editor')).find(el=>el.getBoundingClientRect().height>300);
+ const pointer=(target,type,x,y,buttons)=>target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons}));
+ await press('Expand Notebook');
+ const editor=await poll(expanded,'expanded editor');
+ editor.focus();
+ editor.innerHTML='<p>Diagnostic paragraph one.</p><p>Diagnostic paragraph two.</p>';
+ editor.dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Diagnostic test fixture'}));
+ await wait(250);
+ check('two fixture paragraphs',expanded().querySelectorAll('p').length===2);
+ await press('Lasso / Drag Selection Mode');
+ const ed=expanded(), box=ed.getBoundingClientRect(), rects=[...ed.querySelectorAll('p')].map(p=>p.getBoundingClientRect());
+ report('cursor',w.getComputedStyle(ed).cursor);
+ const x1=box.left+8,y1=rects[0].top-5,x2=Math.min(box.right-4,rects[0].left+250),y2=rects.at(-1).bottom+5;
+ pointer(ed,'mousedown',x1,y1,1);
+ check('mousedown creates selection rectangle',ed.querySelectorAll('.lasso-selection-box').length===1);
+ pointer(w,'mousemove',x2,y2,1);
+ check('mousemove selects both paragraphs',ed.querySelectorAll('.lasso-selected').length===2);
+ await wait(150);
+ check('selection survives React render',expanded().querySelectorAll('.lasso-selected').length===2);
+ pointer(w,'mouseup',x2,y2,0);
+ await wait(100);
+ check('mouseup removes selection rectangle',expanded().querySelectorAll('.lasso-selection-box').length===0);
+ check('mouseup keeps both selected',expanded().querySelectorAll('.lasso-selected').length===2);
+ const grouping=[...d.querySelectorAll('button')].find(el=>el.textContent.trim().startsWith('Group') && el.getBoundingClientRect().width>0);
+ check('Group button available',!!grouping);
+ if(grouping){
+   grouping.click();await wait(250);
+   const group=expanded().querySelector('.grouped-container');
+   check('one group created',expanded().querySelectorAll('.grouped-container').length===1);
+   check('grouping does not duplicate paragraphs',expanded().querySelectorAll('p').length===2);
+   if(group){
+     const gr=group.getBoundingClientRect(), before=[parseFloat(group.style.left),parseFloat(group.style.top)];
+     pointer(group,'mousedown',gr.left+15,gr.top+15,1);
+     pointer(w,'mousemove',gr.left+55,gr.top+45,1);
+     pointer(w,'mouseup',gr.left+55,gr.top+45,0);
+     await wait(250);
+     const live=expanded().querySelector('.grouped-container');
+     const after=[parseFloat(live.style.left),parseFloat(live.style.top)];
+     check('group moves +40/+30 pixels',after[0]-before[0]===40&&after[1]-before[1]===30);
+     const inline=[...d.querySelectorAll('.scratchpad-editor')].find(e=>e!==expanded());
+     const other=inline.querySelector('.grouped-container');
+     check('drag synced to inline editor',!!other&&other.style.left===live.style.left&&other.style.top===live.style.top);
+     check('no transient gesture nodes/classes in synced HTML',inline.querySelectorAll('.lasso-selection-box,.lasso-selected').length===0);
+   }
+ }
+ // A second synthetic fixture exercises real image-selection and resize callbacks.
+ await press('Lasso / Drag Selection Mode');
+ const imageEditor=expanded();
+ imageEditor.innerHTML='<p>Diagnostic image.</p><img src="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22120%22%20height=%2260%22%3E%3Crect%20width=%22120%22%20height=%2260%22%20fill=%22%23828f8c%22/%3E%3C/svg%3E" style="width:120px;height:auto" alt="Synthetic rectangle">';
+ imageEditor.dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Diagnostic image fixture'}));
+ await wait(250);
+ const img=expanded().querySelector('img');
+ img.click();
+ await wait(150);
+ const resize=d.querySelector('.image-resizer-floating-bar') && [...d.querySelectorAll('.image-resizer-floating-bar button')].find(b=>b.textContent.trim()==='M');
+ check('image selection opens resize overlay',!!d.querySelector('.image-resizer-floating-bar'));
+ check('medium resize preset available',!!resize);
+ if(resize){resize.click();await wait(250);check('medium preset changes width to 300px',expanded().querySelector('img').style.width==='300px');}
+ const reload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+ w.location.reload();await reload;d=frame.contentDocument;
+ await press('Expand Notebook');
+ const restored=await poll(expanded,'reloaded expanded editor');
+ check('image width persists after reload',restored.querySelector('img')?.style.width==='300px');
+ report('RESULT',failures.length?'FAIL: '+failures.join('; '):'PASS');
+}
+document.querySelector('#run').addEventListener('click',async()=>{out.textContent='Running';failures.length=0;try{await run();}catch(e){report('ERROR',e.message);report('RESULT','FAIL');}});
+</script>
+</html>

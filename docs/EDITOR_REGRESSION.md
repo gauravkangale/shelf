@@ -29,3 +29,36 @@ credentials, or a real browser profile's live site storage.
 These are manual checks using synthetic data, complementing the automated
 unit tests. They do not certify all editor workflows or account-backed
 behavior.
+
+## Repeatable synthetic gesture test
+
+The test-only file `tests/browser/editor-gestures.html` drives the actual built
+workspace in a same-origin iframe on a fresh loopback origin. It refuses to
+run on non-loopback sites or an origin with existing local storage. Do not
+copy it into the deployed application or commit built artifacts.
+
+For example, from the repository root:
+
+```sh
+VITE_API_BASE_URL=http://127.0.0.1:49199 npm run build
+fixture_dir="$(mktemp -d)"
+cp -R dist/. "$fixture_dir/"
+cp tests/browser/editor-gestures.html "$fixture_dir/"
+python3 -m http.server 49243 --bind 127.0.0.1 --directory "$fixture_dir"
+```
+
+Use an unused port for each run. Open
+`http://127.0.0.1:49243/editor-gestures.html` in Chrome and press **Run
+synthetic editor checks**. The final result must be PASS. Stop the temporary
+server when done. The fixture intentionally edits only its disposable guest
+storage, uses synthetic content, and targets an unreachable or disposable
+local API. No production data or authentication is needed.
+
+The fixture covers lasso selection through a React rerender, selection-box
+cleanup, grouping without duplicated paragraphs, group drag and synchronization
+with the inline editor, image selection, resizing, and resize persistence
+after reload. The previously tested baseline failed the lasso persistence,
+grouping duplication and image-resize assertions; the corrected build passed
+all 16 assertions. This is a browser regression test, not yet an automated
+CI browser job. It does not establish every grouping, image placement or
+pointer/device scenario.
