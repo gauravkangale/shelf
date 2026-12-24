@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { AlertCircle, HelpCircle, Link2, Image, RotateCcw, Trash2 } from 'lucide-react';
 
 export default function CustomAlertModal({
@@ -15,11 +15,15 @@ export default function CustomAlertModal({
 }) {
     const [inputValue, setInputValue] = useState(defaultValue);
 
-    useEffect(() => {
-        if (isOpen) {
-            setInputValue(defaultValue);
-        }
-    }, [isOpen, defaultValue]);
+    const [previousOpen, setPreviousOpen] = useState(isOpen);
+    const [previousDefault, setPreviousDefault] = useState(defaultValue);
+    // A newly opened prompt or changed default starts a fresh input value.
+    // Adjust before rendering rather than triggering a second render in an effect.
+    if (isOpen !== previousOpen || defaultValue !== previousDefault) {
+        setPreviousOpen(isOpen);
+        setPreviousDefault(defaultValue);
+        if (isOpen) setInputValue(defaultValue);
+    }
 
     if (!isOpen) return null;
 

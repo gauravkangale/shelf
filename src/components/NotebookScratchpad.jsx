@@ -302,6 +302,50 @@ export default function NotebookScratchpad() {
         });
     };
 
+    const getCleanHTML = (element) => {
+        if (!element) return '';
+        const clone = element.cloneNode(true);
+        const highlights = clone.querySelectorAll('.find-highlight');
+        highlights.forEach(span => {
+            const parent = span.parentNode;
+            if (parent) {
+                const textNode = document.createTextNode(span.innerText);
+                parent.replaceChild(textNode, span);
+                parent.normalize();
+            }
+        });
+        const images = clone.querySelectorAll('img');
+        images.forEach(img => {
+            img.classList.remove('selected-for-resize');
+        });
+        return clone.innerHTML;
+    };
+
+    const handleInput = (e) => {
+        if (isReadOnlyMode) return;
+        const html = getCleanHTML(e.currentTarget);
+        setContent(html);
+
+        // Update pages state
+        setPages(prevPages => {
+            const updated = [...prevPages];
+            if (updated[currentPageIndex]) {
+                updated[currentPageIndex] = {
+                    ...updated[currentPageIndex],
+                    content: html
+                };
+            }
+            const pagesKey = userKey('shelf_notebook_pages');
+            localStorage.setItem(pagesKey, JSON.stringify(updated));
+            return updated;
+        });
+
+        const key = userKey('shelf_notebook_scratchpad_html');
+        setScratchpadContent(key, html).then(() => {
+            window.dispatchEvent(new Event('notebook-updated'));
+        });
+    };
+
     const stickyThemes = {
         '#fef08a': { bg: '#fef08a', border: '#1e293b', shadow: '#ca8a04', text: '#1e293b' }, // Yellow note, solid yellow shadow
         '#bbf7d0': { bg: '#bbf7d0', border: '#1e293b', shadow: '#15803d', text: '#1e293b' }, // Green note, solid green shadow
@@ -888,24 +932,6 @@ export default function NotebookScratchpad() {
         }
     };
 
-    const getCleanHTML = (element) => {
-        if (!element) return '';
-        const clone = element.cloneNode(true);
-        const highlights = clone.querySelectorAll('.find-highlight');
-        highlights.forEach(span => {
-            const parent = span.parentNode;
-            if (parent) {
-                const textNode = document.createTextNode(span.innerText);
-                parent.replaceChild(textNode, span);
-                parent.normalize();
-            }
-        });
-        const images = clone.querySelectorAll('img');
-        images.forEach(img => {
-            img.classList.remove('selected-for-resize');
-        });
-        return clone.innerHTML;
-    };
 
     useEffect(() => {
         const activeRef = isExpanded ? modalRef : inlineRef;
@@ -1259,31 +1285,6 @@ export default function NotebookScratchpad() {
             document.removeEventListener('mouseup', handleSelectionChange);
         };
     }, [isExpanded]);
-
-    const handleInput = (e) => {
-        if (isReadOnlyMode) return;
-        const html = getCleanHTML(e.currentTarget);
-        setContent(html);
-
-        // Update pages state
-        setPages(prevPages => {
-            const updated = [...prevPages];
-            if (updated[currentPageIndex]) {
-                updated[currentPageIndex] = {
-                    ...updated[currentPageIndex],
-                    content: html
-                };
-            }
-            const pagesKey = userKey('shelf_notebook_pages');
-            localStorage.setItem(pagesKey, JSON.stringify(updated));
-            return updated;
-        });
-
-        const key = userKey('shelf_notebook_scratchpad_html');
-        setScratchpadContent(key, html).then(() => {
-            window.dispatchEvent(new Event('notebook-updated'));
-        });
-    };
 
     const handleChangeStyle = (style) => {
         setPaperStyle(style);
