@@ -44,9 +44,10 @@ environment, expected result and actual result in the pull request. Include
 relevant tests when changing authentication, access control, cache isolation
 or browser storage.
 
-ESLint currently has existing debt, including React Hook rule violations. Keep
-the lint job visible, do not silence or skip failing checks, and do not introduce
-new findings. Report pre-existing failures explicitly in the pull request.
+The default branch passed full ESLint at the tested revision recorded in
+[release readiness](docs/RELEASE_READINESS.md). Keep the lint job visible, do
+not silence or skip failing checks, and report any newly observed failures
+with their reproduction steps.
 
 Run the focused security lint independently. It checks application JavaScript
 for dynamic code evaluation, script URLs, prototype mutation, and insecure
@@ -96,4 +97,4 @@ limitations in release notes. Record the tested commit, test/build results and
 dependency audit status. Publish security-fix descriptions without exposing
 exploit details before users can update. Never include secrets, private runtime
 records or production configuration in a release artifact. Do not rewrite a
-published version; issue a new version for subsequent fixes.
+published version; issue a new version for subsequent fixes. See the [release checklist](docs/RELEASE_READINESS.md) and [unreleased changes](CHANGELOG.md) for the proposed first source release.
