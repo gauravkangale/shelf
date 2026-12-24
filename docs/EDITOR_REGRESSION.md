@@ -80,3 +80,8 @@ the identity-checkpoint baseline and the delegated-handler candidate passed
 these checks. The complete candidate passed all 28 checks. Group interactions
 now use the existing editor delegation rather than duplicate native handlers
 attached to restored DOM nodes.
+
+The search extension verifies two case-insensitive matches via browser CSS
+highlights, single replacement, replacement of remaining matches, and reload
+persistence. Search operations depend only on their DOM inputs and now have
+a stable module-level identity. The candidate passed all 32 browser checks.

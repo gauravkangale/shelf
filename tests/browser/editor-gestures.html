@@ -125,6 +125,17 @@ async function run(){
  const afterInsert=await poll(expanded,'restored inserted blocks');
  check('all inserted block types survive reload',[['.scratchpad-task-item',2],['pre',2],['blockquote',2],['.sticky-note-container',2]].every(([selector,count])=>afterInsert.querySelectorAll(selector).length===count));
  check('sticky identities survive reload',JSON.stringify([...afterInsert.querySelectorAll('.sticky-note-container')].map(el=>el.id))===JSON.stringify(ids));
+ // Search and replace use the real controlled form and persisted notebook HTML.
+ const searchEditor=expanded();searchEditor.innerHTML='<p>Alpha beta alpha.</p>';
+ searchEditor.dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Search fixture'}));await wait(150);
+ const fill=async(placeholder,value)=>{const input=await poll(()=>d.querySelector(`input[placeholder="${placeholder}"]`),placeholder);Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new w.Event('input',{bubbles:true}));await wait(150);};
+ await fill('Find...','alpha');
+ check('search identifies both case-insensitive matches',w.CSS.highlights.get('active-search-result')?.size===1&&w.CSS.highlights.get('search-results')?.size===1);
+ await fill('With...','gamma');await press('Replace');
+ check('replace changes a single match',expanded().textContent==='gamma beta alpha.');
+ await press('All');check('replace all updates remaining match',expanded().textContent==='gamma beta gamma.');
+ const searchReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));w.location.reload();await searchReload;d=frame.contentDocument;await press('Expand Notebook');
+ check('replacement persists after reload',(await poll(expanded,'search restored')).textContent==='gamma beta gamma.');
  report('RESULT',failures.length?'FAIL: '+failures.join('; '):'PASS');
 }
 document.querySelector('#run').addEventListener('click',async()=>{out.textContent='Running';failures.length=0;try{await run();}catch(e){report('ERROR',e.message);report('RESULT','FAIL');}});

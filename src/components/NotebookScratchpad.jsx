@@ -20,6 +20,108 @@ const createEditorElementId = (prefix) => {
     return `${prefix}-${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
 };
 
+// Search and highlight operations depend only on their DOM inputs, not on any
+// particular notebook render, so share the same functions across renders.
+const getSearchRanges = (root, query) => {
+    if (!query) return [];
+    const ranges = [];
+    const queryLower = query.toLowerCase();
+
+    const textNodes = [];
+    const walk = (node) => {
+        if (node.nodeType === 3) {
+            textNodes.push(node);
+        } else if (node.nodeType === 1 && !['SCRIPT', 'STYLE', 'TEXTAREA'].includes(node.nodeName)) {
+            for (let child of node.childNodes) {
+                walk(child);
+            }
+        }
+    };
+    walk(root);
+
+    textNodes.forEach(node => {
+        const text = node.nodeValue;
+        let index = text.toLowerCase().indexOf(queryLower);
+        while (index !== -1) {
+            const range = document.createRange();
+            range.setStart(node, index);
+            range.setEnd(node, index + query.length);
+            ranges.push(range);
+            index = text.toLowerCase().indexOf(queryLower, index + 1);
+        }
+    });
+
+    return ranges;
+};
+
+const highlightRanges = (ranges, activeIdx = 0) => {
+    if (!CSS.highlights) {
+        if (ranges.length > 0) {
+            try {
+                const activeRange = ranges[Math.min(activeIdx, ranges.length - 1)];
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(activeRange);
+                const activeNode = activeRange.startContainer.parentElement;
+                if (activeNode) {
+                    activeNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            } catch { /* Selection scrolling is best effort when a range disappears. */ }
+        }
+        return;
+    }
+
+    CSS.highlights.delete('search-results');
+    CSS.highlights.delete('active-search-result');
+
+    if (ranges.length === 0) return;
+
+    const allRanges = [];
+    let activeRange = null;
+    const targetIdx = Math.max(0, Math.min(activeIdx, ranges.length - 1));
+
+    ranges.forEach((range, idx) => {
+        if (idx === targetIdx) {
+            activeRange = range;
+        } else {
+            allRanges.push(range);
+        }
+    });
+
+    if (allRanges.length > 0) {
+        const searchResultsHighlight = new Highlight(...allRanges);
+        CSS.highlights.set('search-results', searchResultsHighlight);
+    }
+    if (activeRange) {
+        const activeHighlight = new Highlight(activeRange);
+        CSS.highlights.set('active-search-result', activeHighlight);
+
+        try {
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(activeRange);
+        } catch { /* A stale selection range may disappear during editing. */ }
+
+        const activeNode = activeRange.startContainer.parentElement;
+        if (activeNode) {
+            activeNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+};
+
+const highlightSearchQuery = (element, query, activeIdx = 0) => {
+    const ranges = getSearchRanges(element, query);
+    highlightRanges(ranges, activeIdx);
+};
+
+const removeSearchHighlights = () => {
+    if (CSS.highlights) {
+        CSS.highlights.delete('search-results');
+        CSS.highlights.delete('active-search-result');
+    }
+};
+
+
 export default function NotebookScratchpad() {
     const getScrapbookFromUrl = () => {
         try {
@@ -778,104 +880,6 @@ export default function NotebookScratchpad() {
         }
     };
 
-    const getSearchRanges = (root, query) => {
-        if (!query) return [];
-        const ranges = [];
-        const queryLower = query.toLowerCase();
-
-        const textNodes = [];
-        const walk = (node) => {
-            if (node.nodeType === 3) {
-                textNodes.push(node);
-            } else if (node.nodeType === 1 && !['SCRIPT', 'STYLE', 'TEXTAREA'].includes(node.nodeName)) {
-                for (let child of node.childNodes) {
-                    walk(child);
-                }
-            }
-        };
-        walk(root);
-
-        textNodes.forEach(node => {
-            const text = node.nodeValue;
-            let index = text.toLowerCase().indexOf(queryLower);
-            while (index !== -1) {
-                const range = document.createRange();
-                range.setStart(node, index);
-                range.setEnd(node, index + query.length);
-                ranges.push(range);
-                index = text.toLowerCase().indexOf(queryLower, index + 1);
-            }
-        });
-
-        return ranges;
-    };
-
-    const highlightRanges = (ranges, activeIdx = 0) => {
-        if (!CSS.highlights) {
-            if (ranges.length > 0) {
-                try {
-                    const activeRange = ranges[Math.min(activeIdx, ranges.length - 1)];
-                    const sel = window.getSelection();
-                    sel.removeAllRanges();
-                    sel.addRange(activeRange);
-                    const activeNode = activeRange.startContainer.parentElement;
-                    if (activeNode) {
-                        activeNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                } catch { /* Selection scrolling is best effort when a range disappears. */ }
-            }
-            return;
-        }
-
-        CSS.highlights.delete('search-results');
-        CSS.highlights.delete('active-search-result');
-
-        if (ranges.length === 0) return;
-
-        const allRanges = [];
-        let activeRange = null;
-        const targetIdx = Math.max(0, Math.min(activeIdx, ranges.length - 1));
-
-        ranges.forEach((range, idx) => {
-            if (idx === targetIdx) {
-                activeRange = range;
-            } else {
-                allRanges.push(range);
-            }
-        });
-
-        if (allRanges.length > 0) {
-            const searchResultsHighlight = new Highlight(...allRanges);
-            CSS.highlights.set('search-results', searchResultsHighlight);
-        }
-        if (activeRange) {
-            const activeHighlight = new Highlight(activeRange);
-            CSS.highlights.set('active-search-result', activeHighlight);
-
-            try {
-                const sel = window.getSelection();
-                sel.removeAllRanges();
-                sel.addRange(activeRange);
-            } catch { /* A stale selection range may disappear during editing. */ }
-
-            const activeNode = activeRange.startContainer.parentElement;
-            if (activeNode) {
-                activeNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-        }
-    };
-
-    const highlightSearchQuery = (element, query, activeIdx = 0) => {
-        const ranges = getSearchRanges(element, query);
-        highlightRanges(ranges, activeIdx);
-    };
-
-    const removeSearchHighlights = () => {
-        if (CSS.highlights) {
-            CSS.highlights.delete('search-results');
-            CSS.highlights.delete('active-search-result');
-        }
-    };
 
 
     useEffect(() => {
