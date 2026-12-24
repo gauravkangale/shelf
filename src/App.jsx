@@ -13,6 +13,7 @@ import { applyTheme, DEFAULT_THEME_KEY } from './utils/themePresets';
 import ProfileModal from './components/ProfileModal';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useAlert } from './context/AlertContext';
+import { getPublicProfileUsername } from './utils/profileRoute';
 
 // ── Profile Settings Sub-component ──
 function ProfileSettings({ activeProfile, updateActiveProfile }) {
@@ -50,9 +51,6 @@ function ProfileSettings({ activeProfile, updateActiveProfile }) {
       setErrorMessage('Username must be 3-15 characters and contain only letters, numbers, or underscores.');
       return;
     }
-
-    const cleanedUsername = username.trim().toLowerCase();
-    const originalUsername = activeProfile.username?.trim().toLowerCase();
 
     const result = await updateActiveProfile(
       name,
@@ -448,18 +446,17 @@ function ProfileSettings({ activeProfile, updateActiveProfile }) {
   );
 }
 
+// Keep route selection separate from the authenticated workspace's hooks.
+// A public-profile route must not initialize Shelf's workspace state.
 function App() {
-  const { cAlert } = useAlert();
-  const isMobile = useIsMobile();
+  const targetUsername = getPublicProfileUsername(window.location.pathname);
+  return targetUsername
+    ? <UserProfilePage targetUsername={targetUsername} />
+    : <ShelfApp />;
+}
 
-  // If path is a public profile card /u/username, render UserProfilePage directly
-  const path = window.location.pathname;
-  if (path.startsWith('/u/')) {
-    const targetUsername = path.split('/u/')[1]?.trim();
-    if (targetUsername) {
-      return <UserProfilePage targetUsername={targetUsername} />;
-    }
-  }
+function ShelfApp() {
+  const { cAlert } = useAlert();
 
   // Navigation active tab with URL hash persistence
   const [activeTab, setActiveTab] = useState(() => {
@@ -1172,36 +1169,6 @@ function App() {
   }, []);
 
   const renderContent = () => {
-    const placeholderStyle = {
-      flex: 1,
-      padding: isMobile ? '20px' : '40px',
-      fontFamily: 'var(--sans)',
-      color: 'var(--ink)',
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'center',
-      alignItems: 'center',
-      textAlign: 'center',
-      height: isMobile ? 'calc(100vh - 62px)' : '100vh',
-      boxSizing: 'border-box',
-      marginLeft: isMobile ? '0' : '80px'
-    };
-
-    const headingStyle = {
-      fontFamily: 'var(--serif)',
-      fontSize: '32px',
-      fontWeight: '600',
-      color: 'var(--forest-deep)',
-      marginBottom: '12px'
-    };
-
-    const textStyle = {
-      color: 'var(--text-secondary)',
-      fontSize: '15px',
-      maxWidth: '400px',
-      lineHeight: '1.6'
-    };
-
     switch (activeTab) {
       case 'home':
         return (

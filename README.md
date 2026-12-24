@@ -172,7 +172,7 @@ Create the two environment files on a fresh checkout only; preserve existing val
 
 - Root `.env`: `VITE_API_BASE_URL=http://localhost:3001` points the frontend at the local backend. Vite exposes `VITE_*` variables to the browser, so never store secrets there.
 - `server/.env`: use a randomly generated `JWT_SECRET` (at least 32 bytes; the setup command generates 32 random bytes encoded as hex) and the local `PORT=3001`. The server refuses to start without a configured secret of sufficient length. Never commit this file or use the development secret in production; rotating the secret invalidates previously signed sessions.
-- Optional backend integrations: `DATABASE_URL` (Neon PostgreSQL), `RESEND_API_KEY` and `FROM_EMAIL` (email delivery), and `GOOGLE_CLIENT_ID` (Google sign-in). Without these, the local fallback does not provide the full hosted experience. Use disposable test data.
+- Optional backend integrations: `DATABASE_URL` (Neon PostgreSQL), `RESEND_API_KEY` and `FROM_EMAIL` (email delivery), and `GOOGLE_CLIENT_ID` (Google sign-in). Without these, the local fallback does not provide the full hosted experience. Email OTP delivery requires a configured Resend client; unavailable delivery returns an error rather than displaying verification codes in server logs. SMS delivery is not implemented. Use disposable test data.
 - A production Firebase build requires a separately deployed backend and the correct production API URL. A localhost configuration is not suitable for public hosting.
 
 Open the Vite URL printed by `npm run dev` (normally http://localhost:5173). The backend starts on port 3001.

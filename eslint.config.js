@@ -21,4 +21,9 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  // The backend package explicitly uses CommonJS.
+  {
+    files: ['server/**/*.js'],
+    languageOptions: { sourceType: 'commonjs' },
+  },
 ])

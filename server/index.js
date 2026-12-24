@@ -6,7 +6,7 @@ const { Resend } = require('resend');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const { generateOtp, requireJwtSecret } = require('./authSecurity.cjs');
+const { deliverOtpEmail, generateOtp, requireJwtSecret } = require('./authSecurity.cjs');
 // Validate before initializing storage, network clients, or routes.
 const JWT_SECRET = requireJwtSecret(process.env.JWT_SECRET);
 const { OAuth2Client } = require('google-auth-library');
@@ -106,30 +106,7 @@ try {
   isInMemory = true;
 }
 
-const resend = new Resend(process.env.RESEND_API_KEY || 'dummy_key');
-
-async function sendOtpEmail(email, otp, purpose) {
-  let subject = 'Your Shelf OTP';
-  let html = `<p>Your code is: <strong>${otp}</strong></p>`;
-  
-  if (purpose === 'signup') {
-    subject = 'Welcome to Shelf! Verify your email';
-    html = `<p>Thanks for joining Shelf! Your verification code is: <strong>${otp}</strong></p>`;
-  } else if (purpose === 'reset') {
-    subject = 'Reset Your Shelf Password';
-    html = `<p>You requested a password reset. Your OTP is: <strong>${otp}</strong></p><p>If you didn't request this, ignore this email.</p>`;
-  } else {
-    subject = 'Your Shelf Login Code';
-    html = `<p>Your login code is: <strong>${otp}</strong></p>`;
-  }
-
-  await resend.emails.send({
-    from: process.env.FROM_EMAIL || 'Shelf <onboarding@resend.dev>',
-    to: email,
-    subject,
-    html
-  });
-}
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 async function sql(strings, ...values) {
   if (!isInMemory && neonClient) {
@@ -884,7 +861,7 @@ async function sendOtpEmail(toEmail, otp, purpose) {
   };
   const subject = purposeLabels[purpose] || 'Your Shelf OTP';
 
-  await resend.emails.send({
+  await deliverOtpEmail(resend, {
     from: process.env.FROM_EMAIL || 'Shelf <onboarding@resend.dev>',
     to: toEmail,
     subject,
@@ -1137,30 +1114,32 @@ async function initDb() {
         BEFORE UPDATE ON notes
         FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()
     `;
-  } catch (e) {}
+  } catch {
+    console.warn('Notes timestamp trigger setup failed.');
+  }
 
-  console.log('✅ DB tables ready');
+  console.log('Base database table setup completed.');
 
   try {
     await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences JSONB DEFAULT '{}'::jsonb`;
-   
-  // eslint-disable-next-line no-unused-vars
-  // eslint-disable-next-line no-empty
-  } catch (err) { }
+  } catch {
+    console.warn('User preferences column setup failed.');
+  }
   try {
     await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS "alter" TEXT`;
-   
-  // eslint-disable-next-line no-unused-vars
-  // eslint-disable-next-line no-empty
-  } catch (err) { }
+  } catch {
+    console.warn('User metadata column setup failed.');
+  }
   try {
     await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT`;
-  // eslint-disable-next-line no-unused-vars
-  } catch (err) { }
+  } catch {
+    console.warn('User bio column setup failed.');
+  }
   try {
     await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS bookmarks JSONB DEFAULT '[]'::jsonb`;
-  // eslint-disable-next-line no-unused-vars
-  } catch (err) { }
+  } catch {
+    console.warn('User bookmarks column setup failed.');
+  }
 
   try {
     await sql`ALTER TABLE users ENABLE ROW LEVEL SECURITY`;
@@ -1257,9 +1236,9 @@ app.post('/api/auth/forgot-password/send-otp', async (req, res) => {
     
     try {
       await sendOtpEmail(cleanId, otp, 'reset');
-    } catch (emailErr) {
-      console.error('📧 Resend email send failed. Logging OTP to console instead:', emailErr.message);
-      console.log(`\n\n=== PASSWORD RESET OTP for ${cleanId}: ${otp} ===\n\n`);
+    } catch {
+      console.warn('Password reset OTP delivery failed.');
+      return res.status(503).json({ error: 'Unable to deliver the reset code right now. Please try again later.' });
     }
     
     res.json({ success: true, message: 'OTP sent' });
@@ -1420,7 +1399,11 @@ app.post('/api/auth/send-otp', async (req, res) => {
       return res.status(400).json({ error: 'identifier and purpose are required' });
     }
 
-    const isEmail = identifier.includes('@');
+    const isEmail = typeof identifier === 'string' && identifier.includes('@');
+    // SMS delivery is not implemented; do not create or expose an undelivered code.
+    if (!isEmail) {
+      return res.status(503).json({ error: 'SMS verification is unavailable. Use your email address.' });
+    }
     const cleanId = identifier.trim().toLowerCase();
 
     // Check if user already exists
@@ -1488,20 +1471,15 @@ app.post('/api/auth/send-otp', async (req, res) => {
       }
     }
 
-    // Send via Resend (email only; phone SMS can be added with Twilio)
-    if (isEmail) {
-      try {
-        await sendOtpEmail(cleanId, otp, purpose);
-      } catch (emailErr) {
-        console.error('📧 Resend email send failed. Logging OTP to console instead:', emailErr.message);
-        console.log(`🔑 [FALLBACK] Email OTP for ${cleanId}: ${otp}`);
-      }
-    } else {
-      // TODO: Integrate Twilio for SMS
-      console.log(`📱 SMS OTP for ${cleanId}: ${otp}`);
+    // A successful response means the configured provider accepted the email.
+    try {
+      await sendOtpEmail(cleanId, otp, purpose);
+    } catch {
+      console.warn('OTP delivery failed.');
+      return res.status(503).json({ error: 'Unable to deliver the verification code right now. Please try again later.' });
     }
 
-    res.json({ success: true, message: `OTP sent to ${isEmail ? 'email' : 'phone'}` });
+    res.json({ success: true, message: 'OTP sent to email' });
   } catch (err) {
     console.error('send-otp error:', err);
     res.status(500).json({ error: 'Failed to send OTP. Please try again.' });
@@ -3678,8 +3656,8 @@ app.get('/api/users/profile/:username', async (req, res) => {
             }
           }
         }
-      } catch (err) {
-        // ignore invalid token for public profile lookup
+      } catch {
+        // Invalid optional authentication does not prevent a public profile lookup.
       }
     }
 

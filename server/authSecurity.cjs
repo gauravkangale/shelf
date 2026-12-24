@@ -18,4 +18,20 @@ function requireJwtSecret(value) {
   return value;
 }
 
-module.exports = { generateOtp, requireJwtSecret };
+// Resend can report a rejected request as a returned error, not an exception.
+// Never return provider error contents to a user or an authentication log.
+async function deliverOtpEmail(client, message) {
+  if (!client || typeof client.emails?.send !== 'function') {
+    throw new Error('OTP email delivery not configured.');
+  }
+  try {
+    const result = await client.emails.send(message);
+    if (result?.error || typeof result?.data?.id !== 'string' || !result.data.id) {
+      throw new Error('OTP email not accepted.');
+    }
+  } catch {
+    throw new Error('OTP email delivery failed.');
+  }
+}
+
+module.exports = { deliverOtpEmail, generateOtp, requireJwtSecret };
