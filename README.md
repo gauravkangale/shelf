@@ -80,6 +80,8 @@
 
 Built on **React 19**, **Express**, and **Neon PostgreSQL**, Shelf brings books, bookmarks, daily notes, and a reading timer into one unified browser workspace. The backend uses Neon for database-backed features when configured; a local JSON-backed fallback is available for development without a database URL.
 
+See the [user interface guide](docs/USER_INTERFACE.md) for supported inputs, outputs, local workflows, and limitations.
+
 **Core Capabilities**
 
 - **BookShelf** — Personal library at a glance with drag-and-drop reordering, custom cover images, A–Z sorting, and an expandable grid view (`BookShelf.jsx`).
