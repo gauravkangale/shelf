@@ -122,6 +122,44 @@ const removeSearchHighlights = () => {
 };
 
 
+const getCleanHTML = (element) => {
+    if (!element) return '';
+    const clone = element.cloneNode(true);
+    const highlights = clone.querySelectorAll('.find-highlight');
+    highlights.forEach(span => {
+        const parent = span.parentNode;
+        if (parent) {
+            const textNode = document.createTextNode(span.innerText);
+            parent.replaceChild(textNode, span);
+            parent.normalize();
+        }
+    });
+    // Selection rectangles and highlight classes belong to the current gesture,
+    // not to the notebook document. Excluding them keeps a React rerender
+    // from replacing the live editor nodes during a drag.
+    clone.querySelectorAll('.lasso-selection-box').forEach(box => box.remove());
+    clone.querySelectorAll('.lasso-selected, .selected-for-resize').forEach(node => {
+        node.classList.remove('lasso-selected', 'selected-for-resize');
+    });
+    // A DOM classList operation can leave an empty class attribute behind.
+    // Canonicalize both selected and unselected nodes, so switching image
+    // targets does not replace the live editor with equivalent markup.
+    clone.querySelectorAll('[class=""]').forEach(node => node.removeAttribute('class'));
+    return clone.innerHTML;
+};
+
+const editorMatchesContent = (editor, html) => {
+    const live = getCleanHTML(editor);
+    if (live === html) return true;
+    // Older saved documents may contain empty class attributes. Parse them
+    // inertly rather than treating those attributes as a real content edit.
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    template.content.querySelectorAll('[class=""]').forEach(node => node.removeAttribute('class'));
+    return live === template.innerHTML;
+};
+
+
 export default function NotebookScratchpad() {
     const getScrapbookFromUrl = () => {
         try {
@@ -309,8 +347,12 @@ export default function NotebookScratchpad() {
 
     const inlineRef = useRef(null);
     const modalRef = useRef(null);
+    const savedSelectionRef = useRef(null);
     const [showMoreSettings, setShowMoreSettings] = useState(false);
-    const [activeImageElement, setActiveImageElement] = useState(null);
+    // The image belongs to the contentEditable DOM, not React state. Keep its
+    // mutable node in a ref; render the overlay from an immutable measurement.
+    const activeImageRef = useRef(null);
+    const [imageMeasurement, setImageMeasurement] = useState(null);
     const { cAlert, cConfirm, cPrompt } = useAlert();
 
     const handleAddPage = () => {
@@ -409,29 +451,6 @@ export default function NotebookScratchpad() {
                 setBulkDeleteMode(false);
             }
         });
-    };
-
-    const getCleanHTML = (element) => {
-        if (!element) return '';
-        const clone = element.cloneNode(true);
-        const highlights = clone.querySelectorAll('.find-highlight');
-        highlights.forEach(span => {
-            const parent = span.parentNode;
-            if (parent) {
-                const textNode = document.createTextNode(span.innerText);
-                parent.replaceChild(textNode, span);
-                parent.normalize();
-            }
-        });
-        // Selection rectangles and highlight classes belong to the current gesture,
-        // not to the notebook document. Excluding them keeps a React rerender
-        // from replacing the live editor nodes during a drag.
-        clone.querySelectorAll('.lasso-selection-box').forEach(box => box.remove());
-        clone.querySelectorAll('.lasso-selected, .selected-for-resize').forEach(node => {
-            node.classList.remove('lasso-selected', 'selected-for-resize');
-            if (!node.className) node.removeAttribute('class');
-        });
-        return clone.innerHTML;
     };
 
     const handleInput = (e) => {
@@ -1140,7 +1159,7 @@ export default function NotebookScratchpad() {
     const setInlineRef = (el) => {
         inlineRef.current = el;
         if (el) {
-            if (getCleanHTML(el) !== content) {
+            if (!editorMatchesContent(el, content)) {
                 el.innerHTML = content;
             }
             if (findText) {
@@ -1152,7 +1171,7 @@ export default function NotebookScratchpad() {
     const setModalRef = (el) => {
         modalRef.current = el;
         if (el) {
-            if (getCleanHTML(el) !== content) {
+            if (!editorMatchesContent(el, content)) {
                 el.innerHTML = content;
             }
             if (findText) {
@@ -1163,31 +1182,101 @@ export default function NotebookScratchpad() {
 
     // Sync innerHTML to refs when content updates from external events
     useEffect(() => {
-        if (inlineRef.current && getCleanHTML(inlineRef.current) !== content) {
+        if (inlineRef.current && !editorMatchesContent(inlineRef.current, content)) {
             inlineRef.current.innerHTML = content;
         }
-        if (modalRef.current && getCleanHTML(modalRef.current) !== content) {
+        if (modalRef.current && !editorMatchesContent(modalRef.current, content)) {
             modalRef.current.innerHTML = content;
         }
     }, [content, isExpanded, spellcheck, autoCapitalize]);
 
+    const closeImageSelection = () => {
+        activeImageRef.current?.element.classList.remove('selected-for-resize');
+        activeImageRef.current = null;
+        setImageMeasurement(null);
+    };
+
+    const measureImageSelection = () => {
+        const selection = activeImageRef.current;
+        if (!selection) return;
+        const target = selection.element;
+        if (!target.isConnected) {
+            closeImageSelection();
+            return;
+        }
+        const { top, left, width, height } = target.getBoundingClientRect();
+        let placement = 'inline';
+        if (target.style.display === 'block') {
+            placement = target.style.marginTop === '12px' ? 'above' : 'below';
+        }
+        setImageMeasurement({
+            id: selection.id,
+            rect: { top, left, width, height },
+            clientWidth: target.clientWidth,
+            clientHeight: target.clientHeight,
+            numericWidth: parseInt(target.style.width || `${target.clientWidth}px`) || 180,
+            placement,
+            viewportWidth: window.innerWidth
+        });
+    };
+
+    const handleImageChange = (id, width, height, placement) => {
+        const selection = activeImageRef.current;
+        if (!selection || selection.id !== id || !selection.element.isConnected) return;
+        const target = selection.element;
+        if (width) target.style.width = width;
+        if (height) target.style.height = height;
+        if (placement === 'inline') {
+            target.style.display = 'inline-block';
+            target.style.verticalAlign = 'middle';
+            target.style.float = 'none';
+            target.style.clear = 'none';
+            target.style.margin = '8px 12px';
+        } else if (placement === 'above' || placement === 'below') {
+            target.style.display = 'block';
+            target.style.float = 'none';
+            target.style.clear = 'both';
+            target.style.margin = placement === 'above' ? '12px auto 6px auto' : '6px auto 12px auto';
+        }
+        const editor = target.closest('.scratchpad-editor');
+        if (editor) handleInput({ currentTarget: editor });
+        measureImageSelection();
+    };
+
+    // Respond to external geometry changes after selection. The initial snapshot
+    // comes from the selection event, not a synchronous setState in an effect.
+    const refreshImageMeasurement = useEffectEvent(measureImageSelection);
+    const selectedImageId = imageMeasurement?.id;
+    useEffect(() => {
+        if (!selectedImageId) return;
+        const update = () => refreshImageMeasurement();
+        const scrollContainers = document.querySelectorAll('.scratchpad-editor, .scratchpad-container-hoverable');
+        window.addEventListener('resize', update);
+        scrollContainers.forEach(container => container.addEventListener('scroll', update));
+        const observer = new ResizeObserver(update);
+        if (activeImageRef.current?.element) observer.observe(activeImageRef.current.element);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', update);
+            scrollContainers.forEach(container => container.removeEventListener('scroll', update));
+        };
+    }, [selectedImageId]);
+
+    const closeImageOnOutsideClick = useEffectEvent((event) => {
+        if (activeImageRef.current && event.target.tagName !== 'IMG' && !event.target.closest('.image-resizer-floating-bar')) {
+            closeImageSelection();
+        }
+    });
     // Handle document-wide click to close active popovers
     useEffect(() => {
         const handleOutsideClick = (e) => {
             setActivePopover(null);
             setActiveColorPicker(null);
-
-            // Close image selection if clicked outside the image and overlay
-            if (activeImageElement && e.target.tagName !== 'IMG' && !e.target.closest('.image-resizer-floating-bar')) {
-                activeImageElement.classList.remove('selected-for-resize');
-                setActiveImageElement(null);
-            }
+            closeImageOnOutsideClick(e);
         };
         document.addEventListener('click', handleOutsideClick);
-        return () => {
-            document.removeEventListener('click', handleOutsideClick);
-        };
-    }, [activeImageElement]);
+        return () => document.removeEventListener('click', handleOutsideClick);
+    }, []);
 
     // Hook to track active styling attributes under selection
     useEffect(() => {
@@ -1251,8 +1340,6 @@ export default function NotebookScratchpad() {
     };
 
     // Saved selection for toolbar actions (selecting text then clicking toolbar loses focus)
-    const savedSelectionRef = React.useRef(null);
-
     const restoreSelection = () => {
         const activeRef = isExpanded ? modalRef : inlineRef;
         // Focus the editor first so addRange doesn't silently fail
@@ -1785,21 +1872,16 @@ export default function NotebookScratchpad() {
         if (isImg) {
             e.stopPropagation();
 
-            if (activeImageElement && activeImageElement !== e.target) {
-                activeImageElement.classList.remove('selected-for-resize');
-            }
-
-            e.target.classList.toggle('selected-for-resize');
-            if (e.target.classList.contains('selected-for-resize')) {
-                setActiveImageElement(e.target);
+            if (activeImageRef.current?.element === e.target) {
+                closeImageSelection();
             } else {
-                setActiveImageElement(null);
+                closeImageSelection();
+                e.target.classList.add('selected-for-resize');
+                activeImageRef.current = { element: e.target, id: createEditorElementId('image-selection') };
+                measureImageSelection();
             }
         } else {
-            if (activeImageElement) {
-                activeImageElement.classList.remove('selected-for-resize');
-                setActiveImageElement(null);
-            }
+            if (activeImageRef.current) closeImageSelection();
 
             // Click-to-position logic when clicking below existing lines
             if (e.target === e.currentTarget && !isReadOnlyMode) {
@@ -1938,11 +2020,8 @@ export default function NotebookScratchpad() {
     };
 
     const handleKeyUp = (e) => {
-        // Save selection for toolbar actions
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0) {
-            savedSelectionRef.current = sel.getRangeAt(0).cloneRange();
-        }
+        // The document selectionchange/keyup/mouseup listener owns selection
+        // capture and validates that the range belongs to the active editor.
         // Selection state
         try {
             setActiveStyles({
@@ -4907,21 +4986,13 @@ export default function NotebookScratchpad() {
                 </div>
             )}
 
-            {activeImageElement && (
+            {imageMeasurement && (
                 <ImageResizerOverlay
-                    target={activeImageElement}
-                    onClose={() => {
-                        activeImageElement.classList.remove('selected-for-resize');
-                        setActiveImageElement(null);
-                    }}
-                    onChangeSize={(newWidth, newHeight) => {
-                        if (newWidth) activeImageElement.style.width = newWidth;
-                        if (newHeight) activeImageElement.style.height = newHeight;
-                        const activeRef = isExpanded ? modalRef : inlineRef;
-                        if (activeRef.current) {
-                            handleInput({ currentTarget: activeRef.current });
-                        }
-                    }}
+                    key={imageMeasurement.id}
+                    measurement={imageMeasurement}
+                    onClose={closeImageSelection}
+                    onChangeSize={(width, height) => handleImageChange(imageMeasurement.id, width, height)}
+                    onChangePlacement={(placement) => handleImageChange(imageMeasurement.id, null, null, placement)}
                 />
             )}
 
@@ -4993,68 +5064,12 @@ export default function NotebookScratchpad() {
     );
 }
 
-const ImageResizerOverlay = ({ target, onClose, onChangeSize }) => {
-    const [rect, setRect] = useState(null);
-
-    const updateRect = () => {
-        if (target) {
-            setRect(target.getBoundingClientRect());
-        }
-    };
-
-    useEffect(() => {
-        updateRect();
-        window.addEventListener('resize', updateRect);
-
-        const scrollContainers = document.querySelectorAll('.scratchpad-editor, .scratchpad-container-hoverable');
-        scrollContainers.forEach(container => container.addEventListener('scroll', updateRect));
-
-        return () => {
-            window.removeEventListener('resize', updateRect);
-            scrollContainers.forEach(container => container.removeEventListener('scroll', updateRect));
-        };
-    }, [target]);
-
-    const onChangePlacement = (placement) => {
-        if (!target) return;
-        if (placement === 'inline') {
-            target.style.display = 'inline-block';
-            target.style.verticalAlign = 'middle';
-            target.style.float = 'none';
-            target.style.clear = 'none';
-            target.style.margin = '8px 12px';
-        } else if (placement === 'above') {
-            target.style.display = 'block';
-            target.style.float = 'none';
-            target.style.clear = 'both';
-            target.style.margin = '12px auto 6px auto';
-        } else if (placement === 'below') {
-            target.style.display = 'block';
-            target.style.float = 'none';
-            target.style.clear = 'both';
-            target.style.margin = '6px auto 12px auto';
-        }
-        // Save the modifications
-        onChangeSize(null, null);
-    };
-
-    let activePlacement = 'inline';
-    if (target && target.style.display === 'block') {
-        const marginStr = target.style.margin || '';
-        if (marginStr.startsWith('12px') || target.style.marginTop === '12px') {
-            activePlacement = 'above';
-        } else {
-            activePlacement = 'below';
-        }
-    }
-
-    if (!rect) return null;
-
-    const currentWidth = target.style.width || `${target.clientWidth}px` || '180px';
-    const numericWidth = parseInt(currentWidth) || 180;
-
+const ImageResizerOverlay = ({ measurement, onClose, onChangeSize, onChangePlacement }) => {
+    const { rect, numericWidth, placement: activePlacement, viewportWidth, clientWidth, clientHeight } = measurement;
+    const dragCleanup = useRef(null);
+    useEffect(() => () => dragCleanup.current?.(), []);
     const top = rect.top - 48 < 10 ? rect.top + rect.height + 10 : rect.top - 48;
-    const left = Math.max(10, Math.min(window.innerWidth - 230, rect.left + rect.width / 2 - 110));
+    const left = Math.max(10, Math.min(viewportWidth - 230, rect.left + rect.width / 2 - 110));
 
     const handleDragStart = (e, direction) => {
         e.preventDefault();
@@ -5063,8 +5078,9 @@ const ImageResizerOverlay = ({ target, onClose, onChangeSize }) => {
         const isTouch = e.type === 'touchstart';
         const startX = isTouch ? e.touches[0].clientX : e.clientX;
         const startY = isTouch ? e.touches[0].clientY : e.clientY;
-        const startWidth = target.clientWidth;
-        const startHeight = target.clientHeight;
+        dragCleanup.current?.();
+        const startWidth = clientWidth;
+        const startHeight = clientHeight;
 
         const handleDragMove = (moveEvent) => {
             const moveIsTouch = moveEvent.type === 'touchmove';
@@ -5086,10 +5102,10 @@ const ImageResizerOverlay = ({ target, onClose, onChangeSize }) => {
             }
 
             onChangeSize(newWidth, newHeight);
-            updateRect();
         };
 
         const handleDragEnd = () => {
+            dragCleanup.current = null;
             if (isTouch) {
                 window.removeEventListener('touchmove', handleDragMove);
                 window.removeEventListener('touchend', handleDragEnd);
@@ -5099,6 +5115,7 @@ const ImageResizerOverlay = ({ target, onClose, onChangeSize }) => {
             }
         };
 
+        dragCleanup.current = handleDragEnd;
         if (isTouch) {
             window.addEventListener('touchmove', handleDragMove, { passive: false });
             window.addEventListener('touchend', handleDragEnd);

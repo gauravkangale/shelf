@@ -91,3 +91,19 @@ confirmed synthetic rename changes the displayed notebook title and persists
 after reload. The provider and consumer hook now reside in distinct modules
 sharing one context instance; the full candidate passed all 35 browser checks.
 This does not validate every prompt option or account-backed operation.
+
+## Image geometry and formatting regression
+
+The extended fixture compares the visible resize outline to the selected
+image after a preset, placement change and pointer drag; exercises above,
+below and inline positioning; selects a second image and resizes it without
+changing the first; closes the overlay; and checks persistence. The baseline
+failed outline synchronization after the medium preset and above placement,
+plus second-image selection and resizing. Those four checks pass on the
+corrected build. Images remain owned by the contentEditable DOM while the
+React overlay uses immutable measured geometry. Equivalent empty-class
+attributes no longer trigger needless replacement of editor nodes. A single
+document selection listener owns range capture; tests validate keyboard- and
+mouse-selected bold/italic formatting after reload. All 49 browser checks
+passed on the final candidate; touch gestures, every browser, and concurrent
+external notebook edits have not been exhaustively tested.

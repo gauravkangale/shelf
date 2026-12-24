@@ -105,6 +105,23 @@ async function run(){
  check('image selection opens resize overlay',!!d.querySelector('.image-resizer-floating-bar'));
  check('medium resize preset available',!!resize);
  if(resize){resize.click();await wait(250);check('medium preset changes width to 300px',expanded().querySelector('img').style.width==='300px');}
+ const liveImg=()=>expanded().querySelector('img');
+ const handle=()=>[...d.querySelectorAll('div')].find(el=>el.style.cursor==='ew-resize'&&el.style.pointerEvents==='auto');
+ const overlayMatches=()=>{const r=handle()?.parentElement.getBoundingClientRect(),i=liveImg().getBoundingClientRect();return !!r&&Math.abs(r.width-i.width)<2&&Math.abs(r.height-i.height)<2&&Math.abs(r.left-i.left)<2&&Math.abs(r.top-i.top)<2;};
+ check('resize outline tracks medium preset',overlayMatches());
+ await press('Block above text');check('above placement updates display and margin',liveImg().style.display==='block'&&liveImg().style.marginTop==='12px');
+ check('outline tracks above placement',overlayMatches());
+ await press('Block below text');check('below placement updates margin',liveImg().style.display==='block'&&liveImg().style.marginBottom==='12px');
+ await press('Inline in text');check('inline placement restores display',liveImg().style.display==='inline-block'&&liveImg().style.verticalAlign==='middle');
+ const dragHandle=handle();
+ if(dragHandle){const r=dragHandle.getBoundingClientRect(),before=liveImg().clientWidth;pointer(dragHandle,'mousedown',r.left+3,r.top+15,1);pointer(w,'mousemove',r.left+43,r.top+15,1);pointer(w,'mouseup',r.left+43,r.top+15,0);await wait(150);check('right handle increases image width by 40px',liveImg().clientWidth===before+40);check('outline tracks drag width',overlayMatches());}
+ else check('right resize handle available',false);
+ await press('M');
+ const original=liveImg();const secondImage=original.cloneNode(true);secondImage.classList.remove('selected-for-resize');secondImage.style.width='120px';secondImage.alt='Second synthetic rectangle';expanded().appendChild(secondImage);expanded().dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Second synthetic image'}));await wait(150);
+ expanded().querySelectorAll('img')[1].click();await wait(150);
+ check('second selection clears original selection',!expanded().querySelectorAll('img')[0].classList.contains('selected-for-resize')&&expanded().querySelectorAll('img')[1].classList.contains('selected-for-resize'));
+ await press('S');check('second image resized without changing first',expanded().querySelectorAll('img')[0].style.width==='300px'&&expanded().querySelectorAll('img')[1].style.width==='150px');
+ expanded().querySelector('p').click();await wait(150);check('click outside removes overlay',!d.querySelector('.image-resizer-floating-bar'));
  const reload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
  w.location.reload();await reload;d=frame.contentDocument;
  await press('Expand Notebook');
@@ -150,6 +167,12 @@ async function run(){
  check('confirmed prompt updates visible title',titleVisible());
  const renameReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));w.location.reload();await renameReload;d=frame.contentDocument;await press('Expand Notebook');
  check('visible renamed title persists after reload',titleVisible());
+ const formatEditor=expanded();formatEditor.innerHTML='<p>Format this phrase.</p>';formatEditor.dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Format fixture'}));await wait(150);
+ const formatNode=expanded().querySelector('p').firstChild;const formatRange=d.createRange();formatRange.setStart(formatNode,0);formatRange.setEnd(formatNode,6);const selection=w.getSelection();selection.removeAllRanges();selection.addRange(formatRange);expanded().dispatchEvent(new w.KeyboardEvent('keyup',{bubbles:true,key:'ArrowRight'}));await wait(100);
+ await press('Bold');check('selected phrase becomes bold',[...expanded().querySelectorAll('b,strong')].some(n=>n.textContent==='Format'));
+ const italicNode=[...expanded().querySelector('p').childNodes].find(n=>n.nodeType===3&&n.nodeValue.includes('this phrase'));const italicRange=d.createRange();italicRange.setStart(italicNode,1);italicRange.setEnd(italicNode,5);selection.removeAllRanges();selection.addRange(italicRange);expanded().dispatchEvent(new w.MouseEvent('mouseup',{bubbles:true}));await wait(100);await press('Italic');check('mouse-selected phrase becomes italic',[...expanded().querySelectorAll('i,em')].some(n=>n.textContent==='this'));
+
+ const formatReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));w.location.reload();await formatReload;d=frame.contentDocument;await press('Expand Notebook');check('bold formatting survives reload',[...(await poll(expanded,'format restored')).querySelectorAll('b,strong')].some(n=>n.textContent==='Format'));check('italic formatting survives reload',[...expanded().querySelectorAll('i,em')].some(n=>n.textContent==='this'));
  report('RESULT',failures.length?'FAIL: '+failures.join('; '):'PASS');
 }
 document.querySelector('#run').addEventListener('click',async()=>{out.textContent='Running';failures.length=0;try{await run();}catch(e){report('ERROR',e.message);report('RESULT','FAIL');}});
