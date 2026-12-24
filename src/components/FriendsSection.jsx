@@ -1376,7 +1376,16 @@ export default function FriendsSection({ setActiveTab }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [selectedChat, setSelectedChat] = useState(null);
+  // Recover the one-shot chat handoff before the URL synchronization effects run.
+  // Read only in this initializer; storage consumption occurs after mounting.
+  const [selectedChat, setSelectedChat] = useState(() => {
+    try {
+      const pending = JSON.parse(localStorage.getItem('shelf_pending_chat_target') || 'null');
+      return pending && (typeof pending.id === 'string' || typeof pending.id === 'number') ? pending : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Independent loading states
   const [friendsLoading, setFriendsLoading] = useState(true);
@@ -1489,14 +1498,7 @@ export default function FriendsSection({ setActiveTab }) {
         localStorage.removeItem('shelf_pending_chat_target');
       }
     };
-    const pendingRaw = localStorage.getItem('shelf_pending_chat_target');
-    if (pendingRaw) {
-   
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  // eslint-disable-next-line no-empty
-      try { setSelectedChat(JSON.parse(pendingRaw)); } catch { }
-      localStorage.removeItem('shelf_pending_chat_target');
-    }
+    localStorage.removeItem('shelf_pending_chat_target');
     window.addEventListener('open-direct-chat', handleOpenChat);
     return () => window.removeEventListener('open-direct-chat', handleOpenChat);
   }, []);

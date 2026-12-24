@@ -28,3 +28,17 @@ The fetch effect is keyed to the requested profile and authorization token.
 Loading is derived from the completed request identity, and cleanup aborts
 outstanding requests. This test does not cover actual backend authorization,
 all friendship states, live accounts, or rapid same-component route changes.
+
+## Chat handoff (guest fixture)
+
+Use a fresh unused port and disposable origin; build with the corresponding
+loopback API base and copy `tests/browser/chat-lifecycle.html` into the test
+server's temporary build directory. Open `/chat-lifecycle.html` and click
+**Run synthetic chat checks**. The fixture sets only synthetic pending-chat
+metadata in local storage, uses the real app's library route and event system,
+and never sends chat messages or logs into a real account. All seven checks
+passed: recovered pending target, consumed pending key, synchronized chat URL,
+mounted event switching, new URL, malformed handoff recovery and consumption.
+The one-shot pending target is now read as initial state and consumed after
+mount rather than triggering an extra render from an effect. Other chat
+persistence and live delivery behavior are not covered by this guest fixture.

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Isolated Shelf chat handoff</title>
+<h1>Isolated chat handoff checks</h1>
+<p>Fresh loopback guest fixture only. No actual accounts, credentials, or messages.</p>
+<button id="run">Run synthetic chat checks</button>
+<pre id="out">Ready.</pre>
+<iframe id="app" title="Synthetic conversations" style="width:100%;height:650px"></iframe>
+<script type="module">
+const frame=document.querySelector('#app'),out=document.querySelector('#out');
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let failures=[];
+function check(label,ok){out.textContent+='\n'+label+': '+(ok?'PASS':'FAIL');if(!ok)failures.push(label);}
+const page=()=>frame.contentDocument?.body;
+const text=()=>page()?.innerText||'';
+async function poll(predicate){for(let i=0;i<100;i++){if(predicate())return true;await wait(30);}return false;}
+async function visit(path){const load=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));frame.src=path;await load;}
+async function run(){
+ if(location.hostname!=='127.0.0.1'||localStorage.length)throw Error('Use a fresh loopback origin');
+ const first={id:'fixture-chat-one',name:'Synthetic First Reader',username:'fixture-first',friendship_status:'accepted'};
+ const second={id:'fixture-chat-two',name:'Synthetic Second Reader',username:'fixture-second',friendship_status:'accepted'};
+ localStorage.setItem('shelf_pending_chat_target',JSON.stringify(first));
+ await visit('/#library');
+ check('pending chat handoff opens first reader',await poll(()=>text().includes(first.name)));
+ check('pending key consumed after mount',localStorage.getItem('shelf_pending_chat_target')===null);
+ check('selected chat updates URL',frame.contentWindow.location.hash==='#library/chat/'+first.id);
+ const w=frame.contentWindow;
+ w.dispatchEvent(new w.CustomEvent('open-direct-chat',{detail:{user:second}}));
+ check('mounted event switches conversation',await poll(()=>text().includes(second.name)));
+ check('second chat URL updated',await poll(()=>w.location.hash==='#library/chat/'+second.id));
+ localStorage.setItem('shelf_pending_chat_target','malformed synthetic data');
+ const load=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));frame.src='/#library';w.location.reload();await load;
+ check('malformed pending target does not crash',await poll(()=>text().includes('Direct Conversations')));
+ check('malformed pending key consumed',localStorage.getItem('shelf_pending_chat_target')===null);
+ out.textContent+='\nRESULT: '+(failures.length?'FAIL: '+failures.join('; '):'PASS');
+}
+document.querySelector('#run').addEventListener('click',async()=>{out.textContent='Running';failures=[];try{await run();}catch(err){out.textContent+='\nERROR: '+err.message+'\nRESULT: FAIL';}});
+</script>
+</html>
