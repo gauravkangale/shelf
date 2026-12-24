@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Isolated Shelf profile lifecycle</title>
+<h1>Isolated profile checks</h1>
+<p>Fresh loopback fixture only. All users and credentials here are synthetic. Never use this on a live origin.</p>
+<button id="run">Run synthetic profile checks</button>
+<pre id="out">Ready.</pre>
+<iframe id="app" title="Synthetic profile" style="width:100%;height:600px"></iframe>
+<script type="module">
+const frame=document.querySelector('#app'),out=document.querySelector('#out');
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let failures=[];
+function check(label,ok){out.textContent+='\n'+label+': '+(ok?'PASS':'FAIL');if(!ok)failures.push(label);}
+const page=()=>frame.contentDocument?.body;
+const text=()=>page()?.innerText||'';
+async function poll(predicate){for(let i=0;i<100;i++){if(predicate())return true;await wait(30);}return false;}
+async function visit(path){frame.src=path;await poll(()=>frame.contentWindow.location.pathname===path);}
+async function run(){
+ if(location.hostname!=='127.0.0.1'||localStorage.length)throw Error('Use a fresh loopback origin');
+ await visit('/u/fixture-reader');
+ check('loading state appears',await poll(()=>text().includes('Opening borrower files')));
+ check('guest profile loaded',await poll(()=>text().includes('Synthetic Borrower')));
+ check('guest login action',text().includes('Login to Connect'));
+ await visit('/u/fixture-missing');
+ check('404 profile message',await poll(()=>text().includes('fixture-missing')&&text().includes('does not exist')));
+ await visit('/u/fixture-error');
+ check('server failure message',await poll(()=>text().includes('Failed to retrieve public borrower record')));
+ localStorage.setItem('shelf_auth_token','fixture-token-not-a-credential');
+ localStorage.setItem('shelf_current_user',JSON.stringify({username:'fixture-self'}));
+ await visit('/u/fixture-reader');
+ check('authenticated profile can connect',await poll(()=>text().includes('Add Friend')));
+ const add=[...page().querySelectorAll('button')].find(b=>b.textContent.trim()==='Add Friend');
+ if(add)add.click();
+ check('synthetic friend request succeeds',await poll(()=>text().includes('Request Sent')));
+ localStorage.removeItem('shelf_auth_token');localStorage.removeItem('shelf_current_user');
+ out.textContent+='\nRESULT: '+(failures.length?'FAIL: '+failures.join('; '):'PASS');
+}
+document.querySelector('#run').addEventListener('click',async()=>{out.textContent='Running';failures=[];try{await run();}catch(err){out.textContent+='\nERROR: '+err.message+'\nRESULT: FAIL';}});
+</script>
+</html>

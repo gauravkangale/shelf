@@ -5,13 +5,16 @@ import { useAlert } from '../context/useAlert';
 
 export default function UserProfilePage({ targetUsername }) {
   const { cAlert, cConfirm } = useAlert();
-  const [profile, setProfile] = useState(null);
+  const [profileResult, setProfileResult] = useState(null);
   const [friendshipStatus, setFriendshipStatus] = useState('none');
-  const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
-  const [error, setError] = useState('');
 
   const token = localStorage.getItem('shelf_auth_token');
+  // A new request identity renders the loading state without synchronously
+  // updating state inside an effect. A previous response cannot satisfy it.
+  const loading = !profileResult || profileResult.username !== targetUsername || profileResult.token !== token;
+  const profile = loading ? null : profileResult.profile;
+  const error = loading ? '' : profileResult.error;
   const currentUser = (() => {
     try {
       return JSON.parse(localStorage.getItem('shelf_current_user') || 'null');
@@ -30,38 +33,30 @@ export default function UserProfilePage({ targetUsername }) {
     applyTheme(savedTheme, savedTextTone, savedOverrides);
   }, []);
 
-  const fetchProfile = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const headers = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/users/profile/${targetUsername}`, { headers });
-      if (!res.ok) {
-        if (res.status === 404) {
-          throw new Error('User not found');
-        }
-        throw new Error('Failed to load profile');
-      }
-
-      const data = await res.json();
-      setProfile(data.user);
-      setFriendshipStatus(data.friendshipStatus || 'none');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    if (targetUsername) {
-      fetchProfile();
+    if (!targetUsername) return;
+    const controller = new AbortController();
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    async function loadProfile() {
+      try {
+        const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/users/profile/${targetUsername}`, {
+          headers, signal: controller.signal
+        });
+        if (!res.ok) {
+          throw new Error(res.status === 404 ? 'User not found' : 'Failed to load profile');
+        }
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        setProfileResult({ username: targetUsername, token, profile: data.user, error: '' });
+        setFriendshipStatus(data.friendshipStatus || 'none');
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setProfileResult({ username: targetUsername, token, profile: null, error: err.message });
+      }
     }
-  }, [targetUsername]);
+    loadProfile();
+    return () => controller.abort();
+  }, [targetUsername, token]);
 
   const handleSendRequest = async () => {
     if (!token) {
