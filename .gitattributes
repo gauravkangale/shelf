@@ -1,0 +1,21 @@
+# Source release archives omit local deployment metadata and generated diagnostics.
+/.firebase/** export-ignore
+/.firebaserc export-ignore
+/eslint_report.json export-ignore
+/lint_summary.txt export-ignore
+# High-risk, ad-hoc database maintenance scripts are not needed to install or run Shelf.
+/server/clear_storage.cjs export-ignore
+/server/delete_db.cjs export-ignore
+/server/constraint_db.cjs export-ignore
+/server/migrate_db.cjs export-ignore
+/server/get_policies.cjs export-ignore
+/server/test-db.cjs export-ignore
+/server/test_db.cjs export-ignore
+/server/test_db.js export-ignore
+/server/test_query.cjs export-ignore
+/server/test_query2.cjs export-ignore
+/server/test_query3.cjs export-ignore
+/server/test_upload.cjs export-ignore
+/server/verify_db.cjs export-ignore
+/test_query.cjs export-ignore
+/test_upload.js export-ignore
