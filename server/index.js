@@ -18,6 +18,7 @@ const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env
 
 const fs = require('fs');
 const path = require('path');
+const { isSafeUsername, userDataPath, canViewProfile } = require('./profileSecurity.cjs');
 const dbFilePath = path.join(__dirname, 'db_persisted.json');
 
 function saveDb() {
@@ -54,7 +55,7 @@ if (!fs.existsSync(shelfBooksDir)) {
 
 function readUserData(username) {
   if (!username) return { books: {}, daily_notes: [] };
-  const userFilePath = path.join(shelfBooksDir, `${username}.json`);
+  const userFilePath = userDataPath(shelfBooksDir, username);
   if (fs.existsSync(userFilePath)) {
     try {
       return JSON.parse(fs.readFileSync(userFilePath, 'utf8'));
@@ -67,7 +68,7 @@ function readUserData(username) {
 
 function writeUserData(username, data) {
   if (!username) return;
-  const userFilePath = path.join(shelfBooksDir, `${username}.json`);
+  const userFilePath = userDataPath(shelfBooksDir, username);
   try {
     fs.writeFileSync(userFilePath, JSON.stringify(data, null, 2), 'utf8');
   } catch (e) {
@@ -463,7 +464,8 @@ function simulateSqlInMemory(strings, values) {
         user.is_verified = true;
         if (nameUpdate) {
           user.name = nameUpdate;
-          user.username = nameUpdate.toLowerCase().replace(/\s+/g, '');
+          const candidate = nameUpdate.toLowerCase().replace(/\s+/g, '');
+          if (isSafeUsername(candidate)) user.username = candidate;
         }
         user.updated_at = new Date();
         return [user];
@@ -585,7 +587,10 @@ function simulateSqlInMemory(strings, values) {
         email: isEmail ? identifier : null,
         phone: !isEmail ? identifier : null,
         name: name || null,
-        username: name ? name.toLowerCase().replace(/\s+/g, '') : (identifier ? identifier.split('@')[0] : 'user'),
+        username: (() => {
+          const candidate = name ? name.toLowerCase().replace(/\s+/g, '') : (identifier ? identifier.split('@')[0] : 'user');
+          return isSafeUsername(candidate) ? candidate : 'user_' + crypto.randomUUID().slice(0, 6);
+        })(),
         avatar_url: isGoogle ? values[2] : '',
         google_id: isGoogle ? values[3] : null,
         is_verified: true,
@@ -898,6 +903,7 @@ async function sendOtpEmail(toEmail, otp, purpose) {
 
 // ─── Initialize DB ────────────────────────────────────────────────────────────
 async function initDb() {
+  loadDb(); // restore local users before seed mutations can persist the initial store
   if (!isInMemory && neonClient) {
     try {
       const tables = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`;
@@ -1207,7 +1213,6 @@ async function initDb() {
   } catch (seedErr) {
     console.error('⚠️ Seeding cohorts failed:', seedErr.message);
   }
-  loadDb();
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1448,7 +1453,7 @@ app.post('/api/auth/send-otp', async (req, res) => {
     } else {
       // Generate initial username from name or email and append random suffix
       let baseName = name ? name.trim().toLowerCase().replace(/\s+/g, '') : (isEmail ? cleanId.split('@')[0] : 'user');
-      let initialUsername = baseName + '_' + crypto.randomUUID().slice(0, 6);
+      let initialUsername = (isSafeUsername(baseName) && Buffer.byteLength(baseName, 'utf8') <= 173 ? baseName : 'user') + '_' + crypto.randomUUID().slice(0, 6);
 
       if (isEmail) {
         await sql`
@@ -1599,7 +1604,9 @@ app.post('/api/auth/google', async (req, res) => {
 
     if (!payload || !payload.email) return res.status(400).json({ error: 'Invalid Google token' });
 
-    let initialUsername = payload.name ? payload.name.trim().toLowerCase().replace(/\\s+/g, '') : payload.email.split('@')[0];
+    let initialUsername = payload.name ? payload.name.trim().toLowerCase().replace(/\s+/g, '') : payload.email.split('@')[0];
+
+    if (!isSafeUsername(initialUsername)) initialUsername = 'user_' + crypto.randomUUID().slice(0, 6);
 
     // Upsert user — INSERT for new users, UPDATE only google_id link for existing ones.
     // NEVER overwrite name/username/avatar that the user has personally set.
@@ -1716,15 +1723,15 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
     const { name, username, email, avatar_url, phone, bio, password, preferences } = req.body;
     const userId = req.user.sub;
 
-    if (!name || !username || !email) {
+    if (typeof name !== 'string' || typeof username !== 'string' || typeof email !== 'string' || !name.trim() || !username.trim() || !email.trim()) {
       return res.status(400).json({ error: 'Name, username, and email are required.' });
     }
 
     const cleanUsername = username.trim().toLowerCase();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (cleanUsername.includes(' ')) {
-      return res.status(400).json({ error: 'Username cannot contain spaces.' });
+    if (!isSafeUsername(cleanUsername)) {
+      return res.status(400).json({ error: 'Username contains unsupported characters.' });
     }
 
     // Check if username is already taken by another user
@@ -1968,7 +1975,7 @@ app.delete('/api/local-data', verifyToken, async (req, res) => {
     const [user] = await sql`SELECT username FROM users WHERE id = ${userId}`;
     if (!user) return res.status(404).json({ error: 'User not found' });
     
-    const filePath = path.join(shelfBooksDir, `${user.username}.json`);
+    const filePath = userDataPath(shelfBooksDir, user.username);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     }
@@ -3603,7 +3610,7 @@ app.get('/api/users/profile/:username', async (req, res) => {
       target = inMemoryStore.users.find(u => (u.username || '').toLowerCase() === username);
     } else {
       const rows = await sql`
-        SELECT id, name, username, avatar_url, bio
+        SELECT id, name, username, avatar_url, bio, preferences
         FROM users
         WHERE LOWER(username) = ${username}
       `;
@@ -3611,6 +3618,15 @@ app.get('/api/users/profile/:username', async (req, res) => {
     }
 
     if (!target) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    let visitorId = null;
+    const profileAuth = req.headers.authorization;
+    if (profileAuth && profileAuth.startsWith('Bearer ')) {
+      try { visitorId = jwt.verify(profileAuth.slice(7).trim(), JWT_SECRET).sub; } catch { /* invalid optional auth */ }
+    }
+    if (!canViewProfile(target, visitorId)) {
       return res.status(404).json({ error: 'User not found.' });
     }
 
@@ -3624,14 +3640,9 @@ app.get('/api/users/profile/:username', async (req, res) => {
 
     let friendshipStatus = 'none';
     let senderId = null;
-    const auth = req.headers.authorization;
-    if (auth && auth.startsWith('Bearer ')) {
-      const token = auth.slice(7).trim();
+    if (visitorId) {
       try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        const visitorId = decoded.sub;
-
-        if (visitorId && visitorId !== target.id) {
+        if (String(visitorId) !== String(target.id)) {
           const id1 = visitorId < target.id ? visitorId : target.id;
           const id2 = visitorId < target.id ? target.id : visitorId;
 
