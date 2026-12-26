@@ -774,7 +774,18 @@ function ShelfApp() {
   };
 
   // Log out the currently active account only
-  const handleCompleteLogout = () => {
+  const handleCompleteLogout = async () => {
+    const token = localStorage.getItem('shelf_auth_token');
+    if (token) {
+      try {
+        await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/logout`, {
+          method: 'POST', headers: { Authorization: `Bearer ${token}` },
+          keepalive: true, signal: AbortSignal.timeout(3000)
+        });
+      } catch {
+        // Local logout still works when the server is unreachable.
+      }
+    }
     const remaining = profileAccounts.filter(acc => acc.id !== activeProfile.id);
 
     if (remaining.length > 0) {

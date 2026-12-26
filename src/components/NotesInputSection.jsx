@@ -28,7 +28,7 @@ export default function NotesInputSection({ selectedDate }) {
     const updated = {
       ...allNotes,
       [dateKey]: (allNotes[dateKey] || []).map((note) =>
-        note.id === noteId ? { ...note, completed: !note.completed } : note
+        String(note.id) === String(noteId) ? { ...note, completed: !note.completed } : note
       )
     };
     setAllNotes(updated);
@@ -39,7 +39,7 @@ export default function NotesInputSection({ selectedDate }) {
   const handleDeleteNote = (noteId) => {
     const updated = {
       ...allNotes,
-      [dateKey]: (allNotes[dateKey] || []).filter((note) => note.id !== noteId)
+      [dateKey]: (allNotes[dateKey] || []).filter((note) => String(note.id) !== String(noteId))
     };
     setAllNotes(updated);
     uSet('shelf_daily_notes', updated);

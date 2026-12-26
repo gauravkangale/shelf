@@ -603,8 +603,7 @@ export default function Header({
         setPendingDelete({ id: raw, title: 'this bookmark', type: 'bookmark' });
       }
     } else {
-      const noteId = parseInt(raw, 10);
-      if (!isNaN(noteId)) window.dispatchEvent(new CustomEvent('delete-note', { detail: { id: noteId } }));
+      if (/^[a-zA-Z0-9_-]{1,128}$/.test(raw)) window.dispatchEvent(new CustomEvent('delete-note', { detail: { id: raw } }));
     }
   };
 

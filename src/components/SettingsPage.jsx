@@ -152,11 +152,10 @@ export default function SettingsPage({ activeProfile, updateActiveProfile }) {
     const token = localStorage.getItem('shelf_auth_token');
     if (!token) return;
     try {
-      await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/users/profile`, {
-        method: 'PUT',
+      await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/preferences`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
-          name, username, email, avatar_url: avatar, phone, bio,
           preferences: { privacy: newPrivacy, notifications: newNotifications }
         })
       });

@@ -1552,6 +1552,7 @@
 
       showSuccess(successEl);
       tempAuthUser.username = username;
+      if (data.token) tempAuthUser.token = data.token;
       setTimeout(() => {
         completeAuth(tempAuthUser);
       }, 1000);

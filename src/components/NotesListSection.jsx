@@ -29,7 +29,7 @@ export default function NotesListSection({ selectedDate }) {
     if (!newNoteText.trim()) return;
 
     const newNote = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       text: newNoteText.trim(),
       completed: false
     };

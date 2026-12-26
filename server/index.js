@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { deliverOtpEmail, generateOtp, requireJwtSecret } = require('./authSecurity.cjs');
+const { normalizeEmail, validPassword, validOtp, validUsername, temporaryUsername, otpDigest, createAuthLimiter, validateBook, validNote, atomicJson, createUserStorage, uuid } = require('./securityGuards.cjs');
 // Validate before initializing storage, network clients, or routes.
 const JWT_SECRET = requireJwtSecret(process.env.JWT_SECRET);
 const { OAuth2Client } = require('google-auth-library');
@@ -18,14 +19,16 @@ const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env
 
 const fs = require('fs');
 const path = require('path');
-const dbFilePath = path.join(__dirname, 'db_persisted.json');
+const dataDir = process.env.SHELF_DATA_DIR || __dirname;
+fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+const dbFilePath = path.join(dataDir, 'db_persisted.json');
 
 function saveDb() {
   if (isInMemory) {
     try {
-      fs.writeFileSync(dbFilePath, JSON.stringify(inMemoryStore, null, 2), 'utf8');
+      atomicJson(dbFilePath, inMemoryStore);
     } catch (e) {
-      console.error('Failed to write local database file:', e);
+      throw new Error('Failed to persist local database.', { cause: e });
     }
   }
 }
@@ -41,39 +44,16 @@ function loadDb() {
       });
       console.log('📦 Loaded persisted local database from', dbFilePath);
     } catch (e) {
-      console.error('Failed to read local database file:', e);
+      throw new Error('Local database could not be loaded; refusing to overwrite it.', { cause: e });
     }
   }
 }
 
 // ─── Local File Storage for Heavy Data (Books, Daily Notes) ─────────
-const shelfBooksDir = path.join(__dirname, 'shelf-books');
-if (!fs.existsSync(shelfBooksDir)) {
-  fs.mkdirSync(shelfBooksDir, { recursive: true });
-}
-
-function readUserData(username) {
-  if (!username) return { books: {}, daily_notes: [] };
-  const userFilePath = path.join(shelfBooksDir, `${username}.json`);
-  if (fs.existsSync(userFilePath)) {
-    try {
-      return JSON.parse(fs.readFileSync(userFilePath, 'utf8'));
-    } catch (e) {
-      console.error(`Error reading data for ${username}:`, e);
-    }
-  }
-  return { books: {}, daily_notes: [] };
-}
-
-function writeUserData(username, data) {
-  if (!username) return;
-  const userFilePath = path.join(shelfBooksDir, `${username}.json`);
-  try {
-    fs.writeFileSync(userFilePath, JSON.stringify(data, null, 2), 'utf8');
-  } catch (e) {
-    console.error(`Error writing data for ${username}:`, e);
-  }
-}
+const shelfBooksDir = path.join(dataDir, 'shelf-books');
+const userStorage = createUserStorage(shelfBooksDir);
+const readUserData = id => userStorage.read(id);
+const writeUserData = (id, data) => userStorage.write(id, data);
 
 // ─── DB & Email clients ───────────────────────────────────────────────────────
 let isInMemory = false;
@@ -90,7 +70,9 @@ const inMemoryStore = {
   ],
   cohort_members: [],
   friendships: [],
-  notifications: []
+  notifications: [],
+  notes: [],
+  revoked_sessions: []
 };
 
 let neonClient;
@@ -98,12 +80,12 @@ try {
   if (process.env.DATABASE_URL) {
     neonClient = neon(process.env.DATABASE_URL);
   } else {
+    if (process.env.NODE_ENV === 'production') throw new Error('DATABASE_URL is required in production.');
     console.warn('⚠️ No DATABASE_URL provided. Operating in-memory only.');
     isInMemory = true;
   }
 } catch (e) {
-  console.warn('⚠️ Failed to initialize Neon client. Operating in-memory only.', e);
-  isInMemory = true;
+  throw new Error('Unable to initialize database connection.', { cause: e });
 }
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
@@ -120,7 +102,7 @@ async function sql(strings, ...values) {
 
   const result = simulateSqlInMemory(strings, values);
   const query = strings.reduce((acc, str, i) => acc + str + (values[i] !== undefined ? `__VAL_${i}__` : ''), '').trim();
-  const isMutation = query.startsWith('INSERT') || query.startsWith('UPDATE') || query.startsWith('DELETE') || query.startsWith('CREATE') || query.startsWith('ALTER');
+  const isMutation = query.startsWith('INSERT') || query.startsWith('UPDATE') || query.startsWith('DELETE');
   if (isMutation) {
     saveDb();
   }
@@ -388,6 +370,102 @@ function simulateSqlInMemory(strings, values) {
     return teammates;
   }
 
+  // Explicit handling for account-specific auth and notes in local mode.
+  if (query.startsWith('SELECT id, auth_version FROM users') && query.includes('revoked_sessions')) {
+    if (inMemoryStore.revoked_sessions.some(r => r.token_hash === values[1])) return [];
+    return inMemoryStore.users.filter(u => u.id === values[0]);
+  }
+  if (query.startsWith('INSERT INTO revoked_sessions')) {
+    if (!inMemoryStore.revoked_sessions.some(r => r.token_hash === values[0])) inMemoryStore.revoked_sessions.push({token_hash:values[0], expires_at:values[1]});
+    return [];
+  }
+  if (query.startsWith('DELETE FROM revoked_sessions')) {
+    inMemoryStore.revoked_sessions = inMemoryStore.revoked_sessions.filter(r => new Date(r.expires_at) > new Date());
+    return [];
+  }
+  if (query.startsWith('UPDATE users') && (query.includes('SET shortcuts =') || query.includes('SET bookmarks ='))) {
+    const key = query.includes('SET shortcuts =') ? 'shortcuts' : 'bookmarks';
+    const user = inMemoryStore.users.find(u => u.id === values[1]);
+    if (user) user[key] = JSON.parse(values[0]);
+    return user ? [user] : [];
+  }
+  if (query.startsWith('SELECT') && query.includes('FROM notes')) {
+    return inMemoryStore.notes.filter(n => n.user_id === values[0]).map(n => ({ id: n.id, dateKey: n.date_key, text: n.text, completed: n.completed }));
+  }
+  if (query.startsWith('INSERT INTO notes')) {
+    const [id, user_id, date_key, text, completed] = values;
+    const prior = inMemoryStore.notes.find(n => n.id === id);
+    if (prior && prior.user_id !== user_id) return [];
+    if (prior) Object.assign(prior, { date_key, text, completed });
+    else inMemoryStore.notes.push({ id, user_id, date_key, text, completed });
+    return [{ id }];
+  }
+  if (query.startsWith('DELETE FROM notes')) {
+    inMemoryStore.notes = inMemoryStore.notes.filter(n => query.includes('id = __VAL_0__ AND user_id') ? !(n.id === values[0] && n.user_id === values[1]) : n.user_id !== values[0]);
+    return [];
+  }
+  if (query.startsWith('SELECT') && query.includes('FROM users') && query.includes('otp_code =') && query.includes('otp_expires_at > NOW()')) {
+    return inMemoryStore.users.filter(u => u.email === values[0] && u.otp_code === values[1] &&
+      ['signup', 'login'].includes(u.otp_purpose) && new Date(u.otp_expires_at) > new Date());
+  }
+  if (query.startsWith('SELECT') && query.includes('FROM users WHERE phone =') && query.includes('OR username')) {
+    return inMemoryStore.users.filter(u => u.phone === values[0] || u.username === values[1]);
+  }
+  if (query.startsWith('UPDATE users SET password_hash =') && query.includes("otp_purpose = 'reset'")) {
+    const [hash, email, digest] = values;
+    const user = inMemoryStore.users.find(u => u.email === email && u.otp_code === digest && u.otp_purpose === 'reset' && new Date(u.otp_expires_at) > new Date());
+    if (!user) return [];
+    Object.assign(user, { password_hash: hash, otp_code: null, otp_purpose: null, otp_expires_at: null, auth_version: Number(user.auth_version || 0) + 1 });
+    return [user];
+  }
+  if (query.startsWith('UPDATE users SET password_hash =') && query.includes('auth_version = auth_version + 1')) {
+    const [hash, id, version] = values;
+    const user = inMemoryStore.users.find(u => u.id === id && Number(u.auth_version || 0) === version);
+    if (!user) return [];
+    Object.assign(user, { password_hash: hash, auth_version: version + 1 });
+    return [user];
+  }
+  if (query.startsWith('UPDATE users SET otp_code = NULL') && query.includes('is_verified = true')) {
+    const [name, password, id, digest, purpose] = values;
+    const user = inMemoryStore.users.find(u => u.id === id && u.otp_code === digest && u.otp_purpose === purpose && new Date(u.otp_expires_at) > new Date());
+    if (!user) return [];
+    Object.assign(user, { name: name ?? user.name, password_hash: password ?? user.password_hash, otp_code: null, otp_expires_at: null, otp_purpose: null, is_verified: true });
+    return [user];
+  }
+  if (query.startsWith('UPDATE users SET otp_code = NULL') && query.includes('otp_code = __VAL_1__')) {
+    const [identifier, digest] = values;
+    const user = inMemoryStore.users.find(u => (query.includes('WHERE email =') ? u.email === identifier : u.id === identifier) && u.otp_code === digest);
+    if (user) Object.assign(user, { otp_code: null, otp_expires_at: null, otp_purpose: null });
+    return [];
+  }
+  if (query.startsWith('UPDATE users') && query.includes('SET preferences = COALESCE')) {
+    const [prefs, id] = values;
+    const user = inMemoryStore.users.find(u => u.id === id);
+    if (!user) return [];
+    user.preferences = { ...user.preferences, ...JSON.parse(prefs) };
+    return [user];
+  }
+  if (query.startsWith('UPDATE users') && query.includes('SET name =') && query.includes('preferences = COALESCE')) {
+    const [name, username, email, avatar_url, phone, bio, prefs] = values;
+    const hasPassword = query.includes('password_hash =');
+    const id = values[hasPassword ? 8 : 7];
+    const user = inMemoryStore.users.find(u => u.id === id && (!hasPassword || Number(u.auth_version || 0) === values[9]));
+    if (!user) return [];
+    Object.assign(user, {name, username, email, avatar_url, phone, bio, preferences: {...user.preferences, ...JSON.parse(prefs)}});
+    if (hasPassword) Object.assign(user, {password_hash: values[7], auth_version: Number(user.auth_version || 0) + 1});
+    return [user];
+  }
+  if (query.startsWith('INSERT INTO users') && query.includes('otp_code')) {
+    const [email, username, name, otp_code, otp_expires_at, otp_purpose] = values;
+    let user = inMemoryStore.users.find(u => u.email === email);
+    if (!user) {
+      user = {id: crypto.randomUUID(), email, username, name, is_verified:false, auth_version:0, created_at:new Date(), updated_at:new Date()};
+      inMemoryStore.users.push(user);
+    }
+    Object.assign(user, {otp_code, otp_expires_at, otp_purpose: user.is_verified ? 'login' : otp_purpose});
+    return [user];
+  }
+
   // SELECT FROM users
   if (query.includes('SELECT') && query.includes('users')) {
     // Must check 'id =' before generic checks — this is the user-by-id lookup
@@ -577,7 +655,7 @@ function simulateSqlInMemory(strings, values) {
     const isEmail = query.includes('email');
     const isGoogle = query.includes('google_id');
     const identifier = values[0];
-    const name = values[1];
+    const name = isGoogle ? values[2] : values[1];
     let user = inMemoryStore.users.find(u => isEmail ? u.email === identifier : u.phone === identifier);
     if (!user) {
       user = {
@@ -585,9 +663,10 @@ function simulateSqlInMemory(strings, values) {
         email: isEmail ? identifier : null,
         phone: !isEmail ? identifier : null,
         name: name || null,
-        username: name ? name.toLowerCase().replace(/\s+/g, '') : (identifier ? identifier.split('@')[0] : 'user'),
-        avatar_url: isGoogle ? values[2] : '',
-        google_id: isGoogle ? values[3] : null,
+        username: isGoogle ? values[1] : temporaryUsername(name),
+        avatar_url: isGoogle ? values[3] : '',
+        google_id: isGoogle ? values[4] : null,
+        auth_version: 0,
         is_verified: true,
         created_at: new Date(),
         updated_at: new Date()
@@ -595,10 +674,9 @@ function simulateSqlInMemory(strings, values) {
       inMemoryStore.users.push(user);
     } else {
       user.is_verified = true;
-      if (name) user.name = name;
+      if (name && !isGoogle) user.name = name;
       if (isGoogle) {
-        user.avatar_url = values[2] || user.avatar_url;
-        user.google_id = values[3];
+        user.google_id = values[4];
       }
     }
     return [user];
@@ -784,28 +862,44 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.disable('x-powered-by');
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Content-Type-Options', 'nosniff');
+  next();
+});
+const sendLimit = createAuthLimiter({ accountLimit: 5, ipLimit: 100, windowMs: 15 * 60 * 1000 });
+const verifyLimit = createAuthLimiter({ accountLimit: 10, ipLimit: 150, windowMs: 10 * 60 * 1000 });
+const passwordLimit = createAuthLimiter({ accountLimit: 10, ipLimit: 150, windowMs: 15 * 60 * 1000 });
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function signToken(userId) {
-  return jwt.sign({ sub: userId }, JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d'
+function signToken(user) {
+  return jwt.sign({ sub: user.id, ver: Number(user.auth_version || 0) }, JWT_SECRET, {
+    algorithm: 'HS256', jwtid: crypto.randomUUID(), expiresIn: process.env.JWT_EXPIRES_IN || '7d'
   });
 }
 
-function verifyToken(req, res, next) {
+async function authenticateToken(token) {
+  const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+  if (!decoded || typeof decoded !== 'object' || !uuid.test(decoded.sub || '')) throw new Error('Invalid token subject');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const [user] = await sql`
+    SELECT id, auth_version FROM users WHERE id = ${decoded.sub}
+    AND NOT EXISTS (SELECT 1 FROM revoked_sessions WHERE token_hash = ${tokenHash})
+  `;
+  if (!user || Number(user.auth_version || 0) !== (decoded.ver ?? 0)) throw new Error('Expired session');
+  return decoded;
+}
+
+async function verifyToken(req, res, next) {
   const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized — no token provided.' });
-  }
-  const token = auth.slice(7).trim();
-  if (!token) {
-    return res.status(401).json({ error: 'Unauthorized — empty token.' });
-  }
+  if (!auth || !auth.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized — no token provided.' });
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    const token = auth.slice(7).trim();
+    req.user = await authenticateToken(token);
+    req.authTokenHash = crypto.createHash('sha256').update(token).digest('hex');
     next();
-  } catch (err) {
-    console.error('Token verify failed:', err.message);
+  } catch {
     res.status(401).json({ error: 'Token expired or invalid. Please log in again.' });
   }
 }
@@ -898,6 +992,7 @@ async function sendOtpEmail(toEmail, otp, purpose) {
 
 // ─── Initialize DB ────────────────────────────────────────────────────────────
 async function initDb() {
+  if (isInMemory) loadDb();
   if (!isInMemory && neonClient) {
     try {
       const tables = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`;
@@ -925,17 +1020,6 @@ async function initDb() {
         await sql`ALTER TABLE messages RENAME COLUMN group_id TO cohort_id`;
       }
 
-      // Check for cleanups
-      if (tableNames.includes('shortcuts') || tableNames.includes('daily_notes') || tableNames.includes('books') || tableNames.includes('sessions') || tableNames.includes('otp_tokens')) {
-        console.log('🔄 Old table structure detected. Migrating database to unified schema...');
-        await sql`DROP TABLE IF EXISTS friendships CASCADE`;
-        await sql`DROP TABLE IF EXISTS books CASCADE`;
-        await sql`DROP TABLE IF EXISTS daily_notes CASCADE`;
-        await sql`DROP TABLE IF EXISTS shortcuts CASCADE`;
-        await sql`DROP TABLE IF EXISTS sessions CASCADE`;
-        await sql`DROP TABLE IF EXISTS otp_tokens CASCADE`;
-        await sql`DROP TABLE IF EXISTS users CASCADE`;
-      }
     } catch (e) {
       console.warn('⚠️ Migration check failed, continuing with table creation:', e.message);
     }
@@ -955,6 +1039,8 @@ async function initDb() {
       avatar_url      TEXT,
       google_id       TEXT UNIQUE,
       is_verified     BOOLEAN DEFAULT false,
+      password_hash   TEXT,
+      auth_version    INTEGER NOT NULL DEFAULT 0,
       otp_code        TEXT,
       otp_expires_at  TIMESTAMPTZ,
       otp_purpose     TEXT,
@@ -965,6 +1051,13 @@ async function initDb() {
       updated_at      TIMESTAMPTZ DEFAULT NOW()
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS revoked_sessions (
+      token_hash TEXT PRIMARY KEY,
+      expires_at TIMESTAMPTZ NOT NULL
+    )
+  `;
+  await sql`ALTER TABLE revoked_sessions ENABLE ROW LEVEL SECURITY`;
   await sql`
     CREATE TABLE IF NOT EXISTS cohorts (
       id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1022,9 +1115,10 @@ async function initDb() {
       IF NOT EXISTS (
         SELECT 1 FROM pg_policies WHERE tablename = 'messages' AND policyname = 'Service role full access'
       ) THEN
-        CREATE POLICY "Service role full access" ON messages
+        CREATE POLICY "Service role full access" ON messages TO CURRENT_USER
           USING (true) WITH CHECK (true);
       END IF;
+      ALTER POLICY "Service role full access" ON messages TO CURRENT_USER;
     END
     $$;
   `;
@@ -1097,9 +1191,10 @@ async function initDb() {
         IF NOT EXISTS (
           SELECT 1 FROM pg_policies WHERE tablename = 'notes' AND policyname = 'Service full access notes'
         ) THEN
-          CREATE POLICY "Service full access notes" ON notes
+          CREATE POLICY "Service full access notes" ON notes TO CURRENT_USER
             USING (true) WITH CHECK (true);
         END IF;
+        ALTER POLICY "Service full access notes" ON notes TO CURRENT_USER;
       END
       $$;
     `;
@@ -1118,6 +1213,14 @@ async function initDb() {
     console.warn('Notes timestamp trigger setup failed.');
   }
 
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_code TEXT`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_expires_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_purpose TEXT`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS shortcuts JSONB DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_version INTEGER NOT NULL DEFAULT 0`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_unique ON users (LOWER(username))`;
   console.log('Base database table setup completed.');
 
   try {
@@ -1152,19 +1255,15 @@ async function initDb() {
         ) THEN
           DROP POLICY "Users can update own profile" ON users;
         END IF;
-        -- Allow reading all profiles (public info)
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_policies WHERE tablename = 'users' AND policyname = 'Users can read all profiles'
-        ) THEN
-          CREATE POLICY "Users can read all profiles" ON users FOR SELECT USING (true);
-        END IF;
+        DROP POLICY IF EXISTS "Users can read all profiles" ON users;
         -- Service role has full access (neondb_owner bypasses as superuser anyway)
         IF NOT EXISTS (
           SELECT 1 FROM pg_policies WHERE tablename = 'users' AND policyname = 'Service full access users'
         ) THEN
-          CREATE POLICY "Service full access users" ON users
+          CREATE POLICY "Service full access users" ON users TO CURRENT_USER
             USING (true) WITH CHECK (true);
         END IF;
+        ALTER POLICY "Service full access users" ON users TO CURRENT_USER;
       END
       $$;
     `;
@@ -1207,7 +1306,7 @@ async function initDb() {
   } catch (seedErr) {
     console.error('⚠️ Seeding cohorts failed:', seedErr.message);
   }
-  loadDb();
+  userStorage.migrate(await sql`SELECT id, username FROM users`);
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1216,78 +1315,50 @@ async function initDb() {
 
 
 // ── POST /api/auth/forgot-password/send-otp ────────────────────────────────────────────
-app.post('/api/auth/forgot-password/send-otp', async (req, res) => {
+app.post('/api/auth/forgot-password/send-otp', sendLimit, async (req, res) => {
   try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ error: 'Email is required' });
-    const cleanId = email.trim().toLowerCase();
-    
-    const users = await sql`SELECT id FROM users WHERE email = ${cleanId} OR username = ${cleanId}`;
-    if (users.length === 0) return res.status(404).json({ error: 'User not found' });
-    
-    const otp = generateOtp();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
-    
-    await sql`
-      UPDATE users 
-      SET otp_code = ${otp}, otp_purpose = 'reset', otp_expires_at = ${expiresAt.toISOString()}
-      WHERE id = ${users[0].id}
-    `;
-    
-    try {
-      await sendOtpEmail(cleanId, otp, 'reset');
-    } catch {
-      console.warn('Password reset OTP delivery failed.');
+    const cleanId = normalizeEmail(req.body?.email);
+    if (!cleanId) return res.status(400).json({ error: 'Valid email is required.' });
+    const [user] = await sql`SELECT id FROM users WHERE email = ${cleanId}`;
+    if (!user) return res.json({ success: true, message: 'If registered, a reset code was sent.' });
+    const otp = generateOtp(), digest = otpDigest(JWT_SECRET, cleanId, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await sql`UPDATE users SET otp_code = ${digest}, otp_expires_at = ${expiresAt}, otp_purpose = ${'reset'} WHERE id = ${user.id}`;
+    try { await sendOtpEmail(cleanId, otp, 'reset'); }
+    catch {
+      await sql`UPDATE users SET otp_code = NULL, otp_expires_at = NULL, otp_purpose = NULL WHERE id = ${user.id} AND otp_code = ${digest}`;
       return res.status(503).json({ error: 'Unable to deliver the reset code right now. Please try again later.' });
     }
-    
-    res.json({ success: true, message: 'OTP sent' });
-  } catch (err) {
-    console.error('send-otp error:', err);
+    res.json({ success: true, message: 'If registered, a reset code was sent.' });
+  } catch {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-// ── POST /api/auth/forgot-password/verify-reset ────────────────────────────────────────────
-app.post('/api/auth/forgot-password/verify-reset', async (req, res) => {
+app.post('/api/auth/forgot-password/verify-reset', verifyLimit, async (req, res) => {
   try {
-    const { email, otp, newPassword } = req.body;
-    if (!email || !otp || !newPassword) return res.status(400).json({ error: 'Missing fields' });
-    if (newPassword.length < 8) return res.status(400).json({ error: 'Password too short' });
-    
-    const cleanId = email.trim().toLowerCase();
-    
-    const users = await sql`
-      SELECT id FROM users 
-      WHERE (email = ${cleanId} OR username = ${cleanId})
-        AND otp_code = ${otp}
-        AND otp_purpose = 'reset'
-        AND otp_expires_at > NOW()
+    const { email, otp, newPassword } = req.body || {};
+    const cleanId = normalizeEmail(email);
+    if (!cleanId || !validOtp(otp) || !validPassword(newPassword)) return res.status(400).json({ error: 'Valid email, 6-digit code and password (8–72 bytes) are required.' });
+    const digest = otpDigest(JWT_SECRET, cleanId, otp);
+    const hash = await bcrypt.hash(newPassword, 10);
+    const [updated] = await sql`
+      UPDATE users SET password_hash = ${hash}, otp_code = NULL, otp_purpose = NULL, otp_expires_at = NULL, auth_version = auth_version + 1
+      WHERE email = ${cleanId} AND otp_code = ${digest} AND otp_purpose = 'reset' AND otp_expires_at > NOW()
+      RETURNING id
     `;
-    
-    if (users.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP' });
-
-    const salt = await bcrypt.genSalt(10);
-    const hash = await bcrypt.hash(newPassword, salt);
-    
-    await sql`
-      UPDATE users 
-      SET password_hash = ${hash}, otp_code = NULL, otp_purpose = NULL, otp_expires_at = NULL
-      WHERE id = ${users[0].id}
-    `;
-    
+    if (!updated) return res.status(400).json({ error: 'Invalid or expired OTP' });
     res.json({ success: true, message: 'Password reset successful' });
-  } catch (err) {
-    console.error('verify-reset error:', err);
+  } catch {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 // ── POST /api/auth/login-password ─────────────────────────────────────────────
-app.post('/api/auth/login-password', async (req, res) => {
+app.post('/api/auth/login-password', passwordLimit, async (req, res) => {
   try {
-    const { identifier, password } = req.body;
-    if (!identifier || !password) {
+    const { identifier, password } = req.body || {};
+    if (typeof identifier !== 'string' || !identifier.trim() || identifier.length > 254 || typeof password !== 'string' || !password || Buffer.byteLength(password, 'utf8') > 72) {
       return res.status(400).json({ error: 'identifier and password are required' });
     }
 
@@ -1295,11 +1366,11 @@ app.post('/api/auth/login-password', async (req, res) => {
     const cleanId = identifier.trim().toLowerCase();
 
     const users = isEmail
-      ? await sql`SELECT id, name, username, email, avatar_url, is_verified, password_hash FROM users WHERE email = ${cleanId}`
-      : await sql`SELECT id, name, username, phone as email, avatar_url, is_verified, password_hash FROM users WHERE phone = ${cleanId} OR username = ${cleanId}`;
+      ? await sql`SELECT id, name, username, email, avatar_url, is_verified, password_hash, auth_version FROM users WHERE email = ${cleanId}`
+      : await sql`SELECT id, name, username, email, avatar_url, is_verified, password_hash, auth_version FROM users WHERE phone = ${cleanId} OR username = ${cleanId}`;
 
     const user = users[0];
-    if (!user) {
+    if (!user || !user.is_verified) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
@@ -1312,15 +1383,7 @@ app.post('/api/auth/login-password', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    // create token
-    const token = jwt.sign(
-      { sub: user.id, email: user.email, username: user.username },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-    const tokenHash = await bcrypt.hash(token, 10);
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await sql`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (${user.id}, ${tokenHash}, ${expiresAt.toISOString()})`;
+    const token = signToken(user);
 
     return res.json({
       token,
@@ -1340,230 +1403,88 @@ app.post('/api/auth/login-password', async (req, res) => {
 });
 
 // ── POST /api/auth/set-password ─────────────────────────────────────────────
-app.post('/api/auth/set-password', async (req, res) => {
+app.post('/api/auth/set-password', verifyToken, passwordLimit, async (req, res) => {
   try {
-    const { identifier, password, otp_code } = req.body;
-    // To set a password, we either need a valid OTP or an already authenticated token.
-    // For simplicity, we allow setting password with OTP or Token.
-    // If token provided:
-    let userId;
-    const auth = req.headers.authorization;
-    if (auth && auth.startsWith('Bearer ')) {
-      try {
-        const decoded = jwt.verify(auth.slice(7), JWT_SECRET);
-        userId = decoded.sub;
-   
-  // eslint-disable-next-line no-unused-vars
-      } catch(e) { /* ignore */ }
-    }
-
-    if (!userId) {
-      if (!identifier || !otp_code || !password) {
-        return res.status(400).json({ error: 'Requires auth token or valid OTP/identifier to set password' });
-      }
-      const cleanId = identifier.trim().toLowerCase();
-      const validOtps = await sql`SELECT * FROM otp_tokens WHERE identifier = ${cleanId} AND otp_code = ${otp_code} AND expires_at > NOW() AND used = false ORDER BY created_at DESC LIMIT 1`;
-      if (validOtps.length === 0) return res.status(400).json({ error: 'Invalid or expired OTP for password reset' });
-      
-      const isEmail = identifier.includes('@');
-      const users = isEmail ? await sql`SELECT id FROM users WHERE email = ${cleanId}` : await sql`SELECT id FROM users WHERE phone = ${cleanId}`;
-      if (users.length === 0) return res.status(404).json({ error: 'User not found' });
-      userId = users[0].id;
-      
-      await sql`UPDATE otp_tokens SET used = true WHERE id = ${validOtps[0].id}`;
-    } else {
-      if (!password) return res.status(400).json({ error: 'password required' });
-    }
-
-    if (password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
-    }
-
-    const salt = await bcrypt.genSalt(10);
-    const hash = await bcrypt.hash(password, salt);
-
-    await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${userId}`;
-    return res.json({ message: 'Password set successfully.' });
-  } catch (err) {
-    console.error('Set password error:', err);
-    return res.status(500).json({ error: 'Internal server error' });
+    const { password } = req.body || {};
+    if (!validPassword(password)) return res.status(400).json({ error: 'Password must be at least 8 characters and at most 72 bytes.' });
+    const hash = await bcrypt.hash(password, 10);
+    const [user] = await sql`UPDATE users SET password_hash = ${hash}, auth_version = auth_version + 1 WHERE id = ${req.user.sub} AND auth_version = ${req.user.ver ?? 0} RETURNING id, auth_version`;
+    if (!user) return res.status(401).json({ error: 'Session expired.' });
+    res.json({ message: 'Password set successfully.', token: signToken(user) });
+  } catch {
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 // ── POST /api/auth/send-otp ───────────────────────────────────────────────────
 // Body: { identifier: "email@x.com" | "+91XXXXXXXXXX", purpose: "signup"|"login", name?: string }
-app.post('/api/auth/send-otp', async (req, res) => {
+app.post('/api/auth/send-otp', sendLimit, async (req, res) => {
   try {
-    let { identifier, purpose, name } = req.body;
-    if (!identifier || !purpose) {
-      return res.status(400).json({ error: 'identifier and purpose are required' });
-    }
-
-    const isEmail = typeof identifier === 'string' && identifier.includes('@');
-    // SMS delivery is not implemented; do not create or expose an undelivered code.
-    if (!isEmail) {
-      return res.status(503).json({ error: 'SMS verification is unavailable. Use your email address.' });
-    }
-    const cleanId = identifier.trim().toLowerCase();
-
-    // Check if user already exists
-    let existing = [];
-    if (isEmail) {
-      existing = await sql`SELECT id FROM users WHERE email = ${cleanId}`;
+    let { identifier, purpose, name } = req.body || {};
+    if (!['signup', 'login'].includes(purpose)) return res.status(400).json({ error: 'Invalid verification purpose.' });
+    const cleanId = normalizeEmail(identifier);
+    if (!cleanId) return res.status(400).json({ error: 'Use a valid email address; SMS verification is unavailable.' });
+    if (name != null && (typeof name !== 'string' || name.length > 200)) return res.status(400).json({ error: 'Invalid name.' });
+    const [existing] = await sql`SELECT id, is_verified FROM users WHERE email = ${cleanId}`;
+    if (purpose === 'signup' && existing?.is_verified) purpose = 'login';
+    if (purpose === 'login' && !existing) return res.status(404).json({ error: 'No account found. Please sign up first.' });
+    const otp = generateOtp(), digest = otpDigest(JWT_SECRET, cleanId, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    if (existing) {
+      await sql`UPDATE users SET otp_code = ${digest}, otp_expires_at = ${expiresAt}, otp_purpose = ${purpose} WHERE id = ${existing.id}`;
     } else {
-      existing = await sql`SELECT id FROM users WHERE phone = ${cleanId}`;
-    }
-
-    // If signup but user exists, silently transition to login
-    if (purpose === 'signup' && existing.length > 0) {
-      purpose = 'login';
-    }
-
-    // For signup: verify username is unique
-    if (purpose === 'signup') {
-      if (name) {
-        // We no longer block OTP here. The user will select a final username in Step 3.
-      }
-    }
-
-    // For login: check user exists
-    if (purpose === 'login') {
-      if (existing.length === 0) {
-        return res.status(404).json({ error: 'No account found. Please sign up first.' });
-      }
-    }
-
-    // Generate & store new OTP directly on user record
-    const otp = generateOtp();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min
-
-    if (existing.length > 0) {
+      const initialUsername = temporaryUsername(name || cleanId.split('@')[0]);
       await sql`
-        UPDATE users
-        SET otp_code = ${otp},
-            otp_expires_at = ${expiresAt},
-            otp_purpose = ${purpose}
-        WHERE id = ${existing[0].id}
+        INSERT INTO users (email, username, name, otp_code, otp_expires_at, otp_purpose, is_verified)
+        VALUES (${cleanId}, ${initialUsername}, ${name || null}, ${digest}, ${expiresAt}, ${purpose}, false)
+        ON CONFLICT (email) DO UPDATE SET otp_code = EXCLUDED.otp_code, otp_expires_at = EXCLUDED.otp_expires_at,
+          otp_purpose = CASE WHEN users.is_verified THEN 'login' ELSE EXCLUDED.otp_purpose END
       `;
-    } else {
-      // Generate initial username from name or email and append random suffix
-      let baseName = name ? name.trim().toLowerCase().replace(/\s+/g, '') : (isEmail ? cleanId.split('@')[0] : 'user');
-      let initialUsername = baseName + '_' + crypto.randomUUID().slice(0, 6);
-
-      if (isEmail) {
-        await sql`
-          INSERT INTO users (email, username, name, otp_code, otp_expires_at, otp_purpose, is_verified)
-          VALUES (${cleanId}, ${initialUsername}, ${name || null}, ${otp}, ${expiresAt}, ${purpose}, false)
-          ON CONFLICT (email) DO UPDATE
-            SET otp_code = EXCLUDED.otp_code,
-                otp_expires_at = EXCLUDED.otp_expires_at,
-                otp_purpose = EXCLUDED.otp_purpose
-        `;
-      } else {
-        await sql`
-          INSERT INTO users (phone, username, name, otp_code, otp_expires_at, otp_purpose, is_verified)
-          VALUES (${cleanId}, ${initialUsername}, ${name || null}, ${otp}, ${expiresAt}, ${purpose}, false)
-          ON CONFLICT (phone) DO UPDATE
-            SET otp_code = EXCLUDED.otp_code,
-                otp_expires_at = EXCLUDED.otp_expires_at,
-                otp_purpose = EXCLUDED.otp_purpose
-        `;
-      }
     }
-
-    // A successful response means the configured provider accepted the email.
-    try {
-      await sendOtpEmail(cleanId, otp, purpose);
-    } catch {
-      console.warn('OTP delivery failed.');
+    try { await sendOtpEmail(cleanId, otp, purpose); }
+    catch {
+      await sql`UPDATE users SET otp_code = NULL, otp_expires_at = NULL, otp_purpose = NULL WHERE email = ${cleanId} AND otp_code = ${digest}`;
       return res.status(503).json({ error: 'Unable to deliver the verification code right now. Please try again later.' });
     }
-
     res.json({ success: true, message: 'OTP sent to email' });
-  } catch (err) {
-    console.error('send-otp error:', err);
+  } catch {
     res.status(500).json({ error: 'Failed to send OTP. Please try again.' });
   }
 });
 
-// ── POST /api/auth/verify-otp ─────────────────────────────────────────────────
-// Body: { identifier, otp, purpose, name? (for signup) }
-app.post('/api/auth/verify-otp', async (req, res) => {
+app.post('/api/auth/verify-otp', verifyLimit, async (req, res) => {
   try {
-    const { identifier, otp, purpose, name, password } = req.body;
-    if (!identifier || !otp || !purpose) {
-      return res.status(400).json({ error: 'identifier, otp, and purpose are required' });
-    }
-
-    const cleanId = identifier.trim().toLowerCase();
-    const isEmail = cleanId.includes('@');
-
-    // Validate OTP against users table
-    let user;
-    if (isEmail) {
-      [user] = await sql`
-        SELECT * FROM users
-        WHERE email = ${cleanId}
-          AND otp_code = ${otp}
-          AND (otp_purpose = ${purpose} OR otp_purpose = 'login' OR otp_purpose = 'signup')
-          AND otp_expires_at > NOW()
-      `;
-    } else {
-      [user] = await sql`
-        SELECT * FROM users
-        WHERE phone = ${cleanId}
-          AND otp_code = ${otp}
-          AND (otp_purpose = ${purpose} OR otp_purpose = 'login' OR otp_purpose = 'signup')
-          AND otp_expires_at > NOW()
-      `;
-    }
-
-    if (!user) {
-      return res.status(400).json({ error: 'Invalid or expired OTP. Please request a new one.' });
-    }
-
-    // Mark OTP as verified (clear it) and set name if signup
-    const nameUpdate = (purpose === 'signup' && name) ? name.trim() : user.name;
-    let passwordHashUpdate = null;
-    if (password && password.length >= 8) {
-
-      passwordHashUpdate = await bcrypt.hash(password, 10);
-    }
-    
-    const [updatedUser] = await sql`
-      UPDATE users
-      SET otp_code = NULL,
-          otp_expires_at = NULL,
-          otp_purpose = NULL,
-          is_verified = true,
-          name = COALESCE(${nameUpdate}, name),
-          password_hash = COALESCE(${passwordHashUpdate}, password_hash)
-      WHERE id = ${user.id}
-      RETURNING *
+    const { identifier, otp, purpose, name, password } = req.body || {};
+    const cleanId = normalizeEmail(identifier);
+    if (!cleanId || !validOtp(otp) || !['signup', 'login'].includes(purpose)) return res.status(400).json({ error: 'Valid email, verification purpose and 6-digit code are required.' });
+    if (name != null && (typeof name !== 'string' || name.length > 200)) return res.status(400).json({ error: 'Invalid name.' });
+    if (password != null && password !== '' && !validPassword(password)) return res.status(400).json({ error: 'Password must be at least 8 characters and at most 72 bytes.' });
+    const digest = otpDigest(JWT_SECRET, cleanId, otp);
+    const [user] = await sql`
+      SELECT id, is_verified, otp_purpose FROM users WHERE email = ${cleanId}
+        AND otp_code = ${digest} AND otp_purpose IN ('signup', 'login') AND otp_expires_at > NOW()
     `;
-
-    // Issue JWT (stateless)
-    const jwtToken = signToken(updatedUser.id);
-
-    res.json({
-      success: true,
-      token: jwtToken,
-      user: {
-        id: updatedUser.id,
-        name: updatedUser.name,
-        username: updatedUser.username,
-        email: updatedUser.email,
-        phone: updatedUser.phone,
-        bio: updatedUser.bio,
-        avatar_url: updatedUser.avatar_url,
-        is_verified: updatedUser.is_verified
-      }
-    });
-  } catch (err) {
-    console.error('verify-otp error:', err);
+    if (!user) return res.status(400).json({ error: 'Invalid or expired OTP. Please request a new one.' });
+    const isSignup = user.otp_purpose === 'signup' && !user.is_verified;
+    const nameUpdate = isSignup && name ? name.trim() : null;
+    const passwordHashUpdate = isSignup && validPassword(password) ? await bcrypt.hash(password, 10) : null;
+    const [updatedUser] = await sql`
+      UPDATE users SET otp_code = NULL, otp_expires_at = NULL, otp_purpose = NULL, is_verified = true,
+        name = COALESCE(${nameUpdate}, name), password_hash = COALESCE(${passwordHashUpdate}, password_hash)
+      WHERE id = ${user.id} AND otp_code = ${digest} AND otp_purpose = ${user.otp_purpose} AND otp_expires_at > NOW()
+      RETURNING id, name, username, email, phone, bio, avatar_url, is_verified, auth_version
+    `;
+    if (!updatedUser) return res.status(400).json({ error: 'Invalid or expired OTP. Please request a new one.' });
+    res.json({ success: true, token: signToken(updatedUser), user: publicAccount(updatedUser) });
+  } catch {
     res.status(500).json({ error: 'Verification failed. Please try again.' });
   }
 });
+
+function publicAccount(user) {
+  const { id, name, username, email, phone, bio, avatar_url, is_verified, preferences, created_at } = user;
+  return { id, name, username, email, phone, bio, avatar_url, is_verified, preferences, created_at };
+}
 
 // ── GET /api/auth/config ──────────────────────────────────────────────────────
 app.get('/api/auth/config', (req, res) => {
@@ -1574,7 +1495,7 @@ app.get('/api/auth/config', (req, res) => {
 
 // ── POST /api/auth/google ─────────────────────────────────────────────────────
 // Body: { credential: "<google JWT>" }
-app.post('/api/auth/google', async (req, res) => {
+app.post('/api/auth/google', passwordLimit, async (req, res) => {
   try {
     const { credential } = req.body;
     if (!credential) return res.status(400).json({ error: 'credential is required' });
@@ -1597,15 +1518,15 @@ app.post('/api/auth/google', async (req, res) => {
       return res.status(500).json({ error: 'Google sign-in is not configured on this server.' });
     }
 
-    if (!payload || !payload.email) return res.status(400).json({ error: 'Invalid Google token' });
+    if (!payload?.email_verified || !normalizeEmail(payload.email) || !payload.sub) return res.status(400).json({ error: 'Invalid or unverified Google account' });
 
-    let initialUsername = payload.name ? payload.name.trim().toLowerCase().replace(/\\s+/g, '') : payload.email.split('@')[0];
+    const initialUsername = temporaryUsername(payload.name || payload.email.split('@')[0]);
 
     // Upsert user — INSERT for new users, UPDATE only google_id link for existing ones.
     // NEVER overwrite name/username/avatar that the user has personally set.
     const [user] = await sql`
       INSERT INTO users (email, username, name, avatar_url, google_id, is_verified)
-      VALUES (${payload.email}, ${initialUsername}, ${payload.name}, ${payload.picture}, ${payload.sub}, true)
+      VALUES (${normalizeEmail(payload.email)}, ${initialUsername}, ${payload.name}, ${payload.picture}, ${payload.sub}, true)
       ON CONFLICT (email) DO UPDATE
         SET google_id   = EXCLUDED.google_id,
             is_verified = true
@@ -1615,7 +1536,7 @@ app.post('/api/auth/google', async (req, res) => {
     `;
 
     // Issue JWT (stateless)
-    const jwtToken = signToken(user.id);
+    const jwtToken = signToken(user);
 
     res.json({
       success: true,
@@ -1638,7 +1559,7 @@ app.post('/api/auth/google', async (req, res) => {
 });
 
 // ── POST /api/auth/forgot-username ────────────────────────────────────────────
-app.post('/api/auth/forgot-username', async (req, res) => {
+app.post('/api/auth/forgot-username', sendLimit, async (req, res) => {
   try {
     const { email } = req.body;
     if (!email) {
@@ -1703,7 +1624,7 @@ app.get('/api/auth/me', verifyToken, async (req, res) => {
       FROM users WHERE id = ${req.user.sub}
     `;
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({ user });
+    res.json({ user: publicAccount(user) });
   // eslint-disable-next-line no-unused-vars
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch user' });
@@ -1716,16 +1637,20 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
     const { name, username, email, avatar_url, phone, bio, password, preferences } = req.body;
     const userId = req.user.sub;
 
-    if (!name || !username || !email) {
+    if (typeof name !== 'string' || !name.trim() || name.length > 200 || typeof username !== 'string' || !normalizeEmail(email)) {
       return res.status(400).json({ error: 'Name, username, and email are required.' });
     }
 
     const cleanUsername = username.trim().toLowerCase();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (cleanUsername.includes(' ')) {
-      return res.status(400).json({ error: 'Username cannot contain spaces.' });
-    }
+    if (!validUsername(cleanUsername)) return res.status(400).json({ error: 'Username must be 3–15 letters, numbers or underscores.' });
+    const [account] = await sql`SELECT id, email, preferences, auth_version FROM users WHERE id = ${userId}`;
+    if (!account) return res.status(404).json({ error: 'User not found.' });
+    if (cleanEmail !== normalizeEmail(account.email)) return res.status(400).json({ error: 'Email changes require verification. Keep your verified sign-in email.' });
+    if (password != null && password !== '' && !validPassword(password)) return res.status(400).json({ error: 'Password must be at least 8 characters and at most 72 bytes.' });
+    if ([avatar_url, phone, bio].some(value => value != null && typeof value !== 'string')) return res.status(400).json({ error: 'Invalid profile fields.' });
+    if (preferences != null && (typeof preferences !== 'object' || Array.isArray(preferences))) return res.status(400).json({ error: 'Invalid preferences.' });
 
     // Check if username is already taken by another user
     const existingUser = await sql`
@@ -1758,7 +1683,7 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
     }
 
     let passwordHashUpdate = undefined;
-    if (password && password.length >= 8) {
+    if (validPassword(password)) {
 
        const salt = await bcrypt.genSalt(10);
        passwordHashUpdate = await bcrypt.hash(password, salt);
@@ -1775,10 +1700,10 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
             avatar_url = ${avatar_url ? avatar_url.trim() : null},
             phone = ${phone ? phone.trim() : null},
             bio = ${bio ? bio.trim() : null},
-            preferences = ${preferences ? JSON.stringify(preferences) : '{}'}::jsonb,
+            preferences = COALESCE(preferences, '{}'::jsonb) || ${JSON.stringify(preferences || {})}::jsonb,
             updated_at = NOW(),
-            password_hash = ${passwordHashUpdate}
-        WHERE id = ${userId}
+            password_hash = ${passwordHashUpdate}, auth_version = auth_version + 1
+        WHERE id = ${userId} AND auth_version = ${req.user.ver ?? 0}
         RETURNING *
       `;
       userRecord = rows[0];
@@ -1791,7 +1716,7 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
             avatar_url = ${avatar_url ? avatar_url.trim() : null},
             phone = ${phone ? phone.trim() : null},
             bio = ${bio ? bio.trim() : null},
-            preferences = ${preferences ? JSON.stringify(preferences) : '{}'}::jsonb,
+            preferences = COALESCE(preferences, '{}'::jsonb) || ${JSON.stringify(preferences || {})}::jsonb,
             updated_at = NOW()
         WHERE id = ${userId}
         RETURNING *
@@ -1806,16 +1731,8 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
 
     res.json({
       success: true,
-      user: {
-        id: user.id,
-        name: user.name,
-        username: user.username,
-        email: user.email,
-        avatar_url: user.avatar_url,
-        phone: user.phone,
-        bio: user.bio,
-        is_verified: user.is_verified
-      }
+      ...(passwordHashUpdate ? { token: signToken(user) } : {}),
+      user: publicAccount(user)
     });
   } catch (err) {
     console.error('Update profile error:', err);
@@ -1825,7 +1742,15 @@ app.put('/api/users/profile', verifyToken, async (req, res) => {
 
 // ── POST /api/auth/logout ─────────────────────────────────────────────────────
 app.post('/api/auth/logout', verifyToken, async (req, res) => {
-  res.json({ success: true });
+  try {
+    const expires = new Date(req.user.exp * 1000);
+    if (!Number.isFinite(expires.getTime())) return res.status(400).json({ error: 'Invalid session expiry.' });
+    await sql`INSERT INTO revoked_sessions (token_hash, expires_at) VALUES (${req.authTokenHash}, ${expires}) ON CONFLICT (token_hash) DO NOTHING`;
+    await sql`DELETE FROM revoked_sessions WHERE expires_at <= NOW()`;
+    res.json({ success: true });
+  } catch {
+    res.status(503).json({ error: 'Unable to revoke this session right now.' });
+  }
 });
 
 // ── GET /api/shortcuts ────────────────────────────────────────────────────────
@@ -1835,7 +1760,7 @@ app.get('/api/shortcuts', verifyToken, async (req, res) => {
     const [user] = await sql`
       SELECT shortcuts FROM users WHERE id = ${userId}
     `;
-    const rawShortcuts = (user && user.shortcuts) || [];
+    const rawShortcuts = Array.isArray(user?.shortcuts) ? user.shortcuts.filter(s => s && typeof s === 'object') : [];
     const shortcuts = rawShortcuts.map(s => ({
       id: s.id,
       title: s.title,
@@ -1881,7 +1806,7 @@ app.get('/api/bookmarks', verifyToken, async (req, res) => {
     const [user] = await sql`
       SELECT bookmarks FROM users WHERE id = ${userId}
     `;
-    const raw = (user && user.bookmarks) || [];
+    const raw = Array.isArray(user?.bookmarks) ? user.bookmarks.filter(b => b && typeof b === 'object') : [];
     const bookmarks = raw.map(b => ({
       id: b.id,
       title: b.title,
@@ -1940,21 +1865,16 @@ app.post('/api/preferences', verifyToken, async (req, res) => {
   try {
     const userId = req.user.sub;
     const { preferences } = req.body;
-    if (!preferences || typeof preferences !== 'object') {
+    if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) {
       return res.status(400).json({ error: 'preferences must be an object' });
     }
 
-    // Merge existing with new
-    const [user] = await sql`SELECT preferences FROM users WHERE id = ${userId}`;
-    const currentPrefs = (user && user.preferences) ? user.preferences : {};
-    const mergedPrefs = { ...currentPrefs, ...preferences };
-
-    await sql`
-      UPDATE users
-      SET preferences = ${JSON.stringify(mergedPrefs)}::jsonb
-      WHERE id = ${userId}
+    const [updated] = await sql`
+      UPDATE users SET preferences = COALESCE(preferences, '{}'::jsonb) || ${JSON.stringify(preferences)}::jsonb
+      WHERE id = ${userId} RETURNING preferences
     `;
-    res.json({ success: true, preferences: mergedPrefs });
+    if (!updated) return res.status(404).json({ error: 'User not found.' });
+    res.json({ success: true, preferences: updated.preferences });
   } catch (err) {
     console.error('Save preferences error:', err);
     res.status(500).json({ error: 'Failed to save preferences.' });
@@ -1968,10 +1888,7 @@ app.delete('/api/local-data', verifyToken, async (req, res) => {
     const [user] = await sql`SELECT username FROM users WHERE id = ${userId}`;
     if (!user) return res.status(404).json({ error: 'User not found' });
     
-    const filePath = path.join(shelfBooksDir, `${user.username}.json`);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    userStorage.remove(userId);
     
     // Also delete notes from DB
     await sql`DELETE FROM notes WHERE user_id = ${userId}`;
@@ -2004,20 +1921,23 @@ app.post('/api/notes', verifyToken, async (req, res) => {
   try {
     const userId = req.user.sub;
     const { id, dateKey, text, completed } = req.body;
-    if (!id || !dateKey || text === undefined) {
+    if (!validNote(req.body)) {
       return res.status(400).json({ error: 'id, dateKey, and text are required' });
     }
 
     const noteId = String(id);
-    await sql`
+    const rows = await sql`
       INSERT INTO notes (id, user_id, date_key, text, completed, updated_at)
-      VALUES (${noteId}, ${userId}, ${dateKey}, ${text}, ${completed}, NOW())
+      VALUES (${noteId}, ${userId}, ${dateKey}, ${text}, ${completed ?? false}, NOW())
       ON CONFLICT (id) DO UPDATE
       SET date_key = EXCLUDED.date_key,
           text = EXCLUDED.text,
           completed = EXCLUDED.completed,
           updated_at = NOW()
+      WHERE notes.user_id = EXCLUDED.user_id
+      RETURNING id
     `;
+    if (!rows.length) return res.status(409).json({ error: 'Note ID conflict.' });
     res.json({ success: true });
   } catch (err) {
     console.error('Save note error:', err);
@@ -2049,7 +1969,7 @@ app.get('/api/books/current', verifyToken, async (req, res) => {
     const [user] = await sql`SELECT username FROM users WHERE id = ${userId}`;
     if (!user) return res.status(404).json({ error: 'User not found' });
     
-    const localData = readUserData(user.username);
+    const localData = readUserData(userId);
     const book = (localData.books && localData.books.title) ? localData.books : null;
     res.json({ book });
   } catch (err) {
@@ -2062,27 +1982,17 @@ app.get('/api/books/current', verifyToken, async (req, res) => {
 app.post('/api/books/current', verifyToken, async (req, res) => {
   try {
     const userId = req.user.sub;
-    const { title, author, currentPage, totalPages, description } = req.body;
-    if (!title) {
-      return res.status(400).json({ error: 'Book title is required.' });
-    }
-
-    const book = {
-      title,
-      author: author || null,
-      currentPage: String(currentPage),
-      totalPages: String(totalPages),
-      description: description || null,
-      updated_at: new Date().toISOString()
-    };
+    const validatedBook = validateBook(req.body);
+    if (!validatedBook) return res.status(400).json({ error: 'Provide a title and valid page counts.' });
+    const book = { ...validatedBook, updated_at: new Date().toISOString() };
 
     const [user] = await sql`SELECT name, username FROM users WHERE id = ${userId}`;
     if (!user) return res.status(404).json({ error: 'User not found' });
     
-    const localData = readUserData(user.username);
+    const localData = readUserData(userId);
     const isNewBook = !localData.books || localData.books.title !== book.title;
     localData.books = book;
-    writeUserData(user.username, localData);
+    writeUserData(userId, localData);
     
     if (isNewBook && !isInMemory) {
       try {
@@ -2438,7 +2348,7 @@ app.get('/api/users/activity', async (req, res) => {
     let userId = null;
     if (auth && auth.startsWith('Bearer ')) {
       try {
-        const decoded = jwt.verify(auth.slice(7), JWT_SECRET);
+        const decoded = await authenticateToken(auth.slice(7).trim());
         userId = decoded.sub;
   // eslint-disable-next-line no-unused-vars
       } catch (e) {
@@ -2464,7 +2374,7 @@ app.get('/api/users/activity', async (req, res) => {
 
     const activities = [];
     for (const u of activeUsers) {
-      const localData = readUserData(u.username);
+      const localData = readUserData(u.id);
       const book = localData.books && localData.books.title ? localData.books : null;
       let latestNote = null;
       if (Array.isArray(localData.daily_notes) && localData.daily_notes.length > 0) {
@@ -2667,7 +2577,7 @@ app.get('/api/users/search', verifyToken, async (req, res) => {
           name: u.name,
           username: u.username,
           avatar_url: u.avatar_url,
-          bio: u.bio
+          bio: u.bio, preferences: u.preferences
         }));
     } else {
       users = await sql`
@@ -2705,8 +2615,8 @@ app.get('/api/users/search', verifyToken, async (req, res) => {
       fsMap.set(otherId, status);
     });
 
-    const enriched = users.map(u => {
-      const localData = readUserData(u.username);
+    const enriched = users.filter(u => u.preferences?.privacy?.profilePublic !== false).map(u => {
+      const localData = readUserData(u.id);
       const userBooks = localData.books || null;
       const isPublic = u.preferences?.privacy?.profilePublic !== false;
       return {
@@ -2819,7 +2729,7 @@ app.get('/api/cohorts', verifyToken, async (req, res) => {
 
     const membersByCohort = new Map();
     members.forEach(({ cohort_id, ...member }) => {
-      const localData = readUserData(member.username);
+      const localData = readUserData(member.id);
       member.books = localData.books;
       if (!membersByCohort.has(cohort_id)) membersByCohort.set(cohort_id, []);
       membersByCohort.get(cohort_id).push(member);
@@ -3073,7 +2983,7 @@ app.get('/api/teammates/mutual', verifyToken, async (req, res) => {
 
     const activities = [];
     for (const u of teammates) {
-      const localData = readUserData(u.username);
+      const localData = readUserData(u.id);
       const book = localData.books && localData.books.title ? localData.books : null;
       let latestNote = null;
       if (Array.isArray(localData.daily_notes) && localData.daily_notes.length > 0) {
@@ -3603,7 +3513,7 @@ app.get('/api/users/profile/:username', async (req, res) => {
       target = inMemoryStore.users.find(u => (u.username || '').toLowerCase() === username);
     } else {
       const rows = await sql`
-        SELECT id, name, username, avatar_url, bio
+        SELECT id, name, username, avatar_url, bio, preferences
         FROM users
         WHERE LOWER(username) = ${username}
       `;
@@ -3614,6 +3524,7 @@ app.get('/api/users/profile/:username', async (req, res) => {
       return res.status(404).json({ error: 'User not found.' });
     }
 
+    let visitorId = null;
     const publicUser = {
       id: target.id,
       name: target.name,
@@ -3628,8 +3539,8 @@ app.get('/api/users/profile/:username', async (req, res) => {
     if (auth && auth.startsWith('Bearer ')) {
       const token = auth.slice(7).trim();
       try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        const visitorId = decoded.sub;
+        const decoded = await authenticateToken(token);
+        visitorId = decoded.sub;
 
         if (visitorId && visitorId !== target.id) {
           const id1 = visitorId < target.id ? visitorId : target.id;
@@ -3661,6 +3572,7 @@ app.get('/api/users/profile/:username', async (req, res) => {
       }
     }
 
+    if (target.preferences?.privacy?.profilePublic === false && visitorId !== target.id) return res.status(404).json({ error: 'User not found.' });
     res.json({
       user: publicUser,
       friendshipStatus,
@@ -3679,6 +3591,8 @@ app.delete('/api/users/account', verifyToken, async (req, res) => {
 
     if (isInMemory) {
       inMemoryStore.users = inMemoryStore.users.filter(u => u.id !== userId);
+      inMemoryStore.notes = inMemoryStore.notes.filter(n => n.user_id !== userId);
+      inMemoryStore.cohort_members = inMemoryStore.cohort_members.filter(m => m.user_id !== userId);
       inMemoryStore.friendships = inMemoryStore.friendships.filter(
         f => f.user_id_1 !== userId && f.user_id_2 !== userId
       );
@@ -3694,6 +3608,7 @@ app.delete('/api/users/account', verifyToken, async (req, res) => {
         DELETE FROM users WHERE id = ${userId}
       `;
     }
+    userStorage.remove(userId);
     res.json({ success: true });
   } catch (err) {
     console.error('Delete account error:', err);
@@ -3710,14 +3625,10 @@ if (fs.existsSync(distPath)) {
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 initDb().then(() => {
-  app.listen(PORT, () => {
-    console.log(`🚀 Shelf Auth API running on http://localhost:${PORT}`);
+  const server = app.listen(Number(PORT), process.env.SHELF_BIND_HOST || '0.0.0.0', () => {
+    console.log(`Shelf Auth API listening on port ${server.address().port}`);
   });
-}).catch(err => {
-  console.error('⚠️ DB init failed:', err.message);
-  isInMemory = true;
-  loadDb();
-  app.listen(PORT, () => {
-    console.log(`🚀 Shelf Auth API running on http://localhost:${PORT} (Fallback Mode)`);
-  });
+}).catch(() => {
+  console.error('Database initialization failed; refusing to start.');
+  process.exitCode = 1;
 });
