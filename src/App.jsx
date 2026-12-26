@@ -660,7 +660,7 @@ function ShelfApp() {
 
         // Update localStorage with real server data
         // IMPORTANT: Only sync the server UUID (id) and fill missing fields.
-        // NEVER overwrite fields the user has personally set (name, username, avatar, bio).
+        // The saved server bio is authoritative; other local profile fields retain their existing behavior.
         const current = JSON.parse(localStorage.getItem('shelf_current_user') || '{}');
         const updated = {
           ...current,
@@ -670,7 +670,7 @@ function ShelfApp() {
           name: current.name || serverUser.name,
           avatar_url: current.avatar_url || serverUser.avatar_url,
           avatar: current.avatar || serverUser.avatar_url,
-          bio: current.bio || serverUser.bio
+          bio: serverUser.bio ?? ''
         };
         localStorage.setItem('shelf_current_user', JSON.stringify(updated));
 
@@ -692,7 +692,8 @@ function ShelfApp() {
             id: serverUser.id, 
             username: serverUser.username || acc.username, 
             name: serverUser.name || acc.name,
-            avatar: serverUser.avatar_url || acc.avatar
+            avatar: serverUser.avatar_url || acc.avatar,
+            bio: serverUser.bio ?? ''
           };
           return acc;
         }));

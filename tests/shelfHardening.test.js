@@ -125,6 +125,13 @@ test('live local HTTP routes reject cross-account writes, replay and unsafe prof
   assert.equal(me.data.user.otp_code, undefined);
   assert.equal((await request('users/profile/reader_a')).status, 404);
   assert.equal((await request('users/profile/reader_a', 'GET', tokenA)).status, 200);
+  const savedBio = 'A reader who enjoys science fiction.';
+  const profileB = { name: 'Reader B', username: 'reader_b', email: 'b@example.invalid', bio: savedBio };
+  assert.equal((await request('users/profile', 'PUT', tokenB, profileB)).status, 200);
+  assert.equal((await request('users/profile/reader_b')).data.user.bio, savedBio);
+  assert.equal((await request('users/profile/' + b, 'GET', tokenA)).data.user.bio, savedBio);
+  assert.equal((await request('users/profile/' + a, 'GET', tokenB)).status, 404);
+  assert.equal((await request('users/profile/' + a, 'GET', tokenA)).status, 200);
   const discovery = await request('users/search', 'GET', tokenA);
   assert.equal(discovery.status, 200);
   assert.deepEqual(discovery.data.users.map(u => u.id), [b]);

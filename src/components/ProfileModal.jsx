@@ -7,8 +7,42 @@ export function ProfileModal({ user, onClose, currentUserId, onFriendAction }) {
   const [friendStatus, setFriendStatus] = useState(user.friendship_status || 'none');
   const [loading, setLoading] = useState(false);
   const [isHoveredCancel, setIsHoveredCancel] = useState(false);
+  const [profileResult, setProfileResult] = useState(null);
+  const username = user.username?.trim().toLowerCase() || '';
+  const profileKey = username || user.id || '';
+  const profilePending = Boolean(profileKey && profileResult?.key !== profileKey);
+  const profileBio = profileResult?.key === profileKey ? profileResult.bio : null;
   const name = user.name || user.username || 'Reader';
   const profileUrl = `${window.location.origin}/u/${(user.username || 'reader').toLowerCase()}`;
+
+  // Contact cards often carry only a name/avatar. Load the saved profile bio
+  // rather than using a book description or stale data from a contact list.
+  useEffect(() => {
+    if (!profileKey) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 90000);
+    let cancelled = false;
+    (async () => {
+      try {
+        const tk = localStorage.getItem('shelf_auth_token');
+        const res = await fetch(
+          `${import.meta.env.VITE_API_BASE_URL}/api/users/profile/${encodeURIComponent(profileKey)}`,
+          { headers: tk ? { Authorization: `Bearer ${tk}` } : {}, signal: controller.signal, cache: 'no-store' }
+        );
+        if (!res.ok) throw new Error('Profile unavailable');
+        const data = await res.json();
+        if (!cancelled) {
+          const matches = !user.id || data.user?.id === user.id;
+          setProfileResult({ key: profileKey, bio: matches && typeof data.user?.bio === 'string' ? data.user.bio.trim() : null, unavailable: !matches });
+        }
+      } catch {
+        if (!cancelled) setProfileResult({ key: profileKey, bio: null, unavailable: true });
+      } finally {
+        clearTimeout(timeout);
+      }
+    })();
+    return () => { cancelled = true; clearTimeout(timeout); controller.abort(); };
+  }, [profileKey, user.id]);
 
   useEffect(() => {
     // If the user object didn't strictly provide friendship_status, or to be safe, fetch it directly
@@ -97,7 +131,7 @@ export function ProfileModal({ user, onClose, currentUserId, onFriendAction }) {
           borderRadius: '6px',
           padding: '28px 32px 32px',
           boxShadow: '0 20px 60px rgba(0,0,0,0.25)',
-          maxWidth: '380px', width: '90vw',
+          maxWidth: '380px', width: '90vw', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box',
           fontFamily: 'var(--font-sans)',
           position: 'relative',
           animation: 'slideUp 0.2s ease'
@@ -149,9 +183,12 @@ export function ProfileModal({ user, onClose, currentUserId, onFriendAction }) {
               <div style={{ fontSize: '13px', color: 'var(--brass)', fontFamily: 'monospace', marginBottom: '14px' }}>@{user.username}</div>
             )}
 
-            {user.bio && (
-              <div style={{ fontSize: '13px', color: 'var(--brass)', fontFamily: 'monospace', marginBottom: '14px' }}>{user.bio}</div>
-            )}
+            <div style={{ marginBottom: '14px' }}>
+              <div style={{ fontSize: '10px', color: 'var(--brass)', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>Bio</div>
+              <div aria-live="polite" style={{ fontSize: '13px', lineHeight: 1.5, color: 'var(--text-secondary)', fontFamily: 'var(--font-sans)', fontStyle: profileBio ? 'normal' : 'italic', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+                {profilePending ? 'Loading bio…' : profileBio || (profileResult?.unavailable || !profileKey ? 'Bio unavailable' : 'No bio added yet')}
+              </div>
+            </div>
 
             <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               <div style={{ fontSize: '10px', color: 'var(--brass)', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>Currently Reading</div>

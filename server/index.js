@@ -3545,12 +3545,16 @@ app.delete('/api/friends/remove', verifyToken, async (req, res) => {
 app.get('/api/users/profile/:username', async (req, res) => {
   try {
     const username = req.params.username.trim().toLowerCase();
+    const lookupById = uuid.test(username);
     
     let target;
     if (isInMemory) {
-      target = inMemoryStore.users.find(u => (u.username || '').toLowerCase() === username);
+      target = inMemoryStore.users.find(u => lookupById ? u.id === username : (u.username || '').toLowerCase() === username);
     } else {
-      const rows = await sql`
+      const rows = lookupById ? await sql`
+        SELECT id, name, username, avatar_url, bio, preferences
+        FROM users WHERE id = ${username}
+      ` : await sql`
         SELECT id, name, username, avatar_url, bio, preferences
         FROM users
         WHERE LOWER(username) = ${username}
@@ -3611,6 +3615,7 @@ app.get('/api/users/profile/:username', async (req, res) => {
     }
 
     if (target.preferences?.privacy?.profilePublic === false && visitorId !== target.id) return res.status(404).json({ error: 'User not found.' });
+    res.set('Cache-Control', 'no-store');
     res.json({
       user: publicUser,
       friendshipStatus,
