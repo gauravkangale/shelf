@@ -141,6 +141,11 @@ test('live local HTTP routes reject cross-account writes, replay and unsafe prof
   assert.equal((await request('books/current', 'POST', tokenA, { title: 'Book', currentPage: 5, totalPages: 100 })).status, 200);
   assert.equal((await request('books/current', 'GET', tokenA)).data.book.title, 'Book');
   assert.equal((await request('books/current', 'GET', tokenB)).data.book, null);
+  if (pgPath) {
+    const reading = JSON.parse(await fs.readFile(path.join(dir, 'reading-snapshot.json'), 'utf8'));
+    assert.equal(reading.find(row => row.user_id === a).data.books.title, 'Book');
+    assert.equal(reading.some(row => row.user_id === b), false);
+  }
   assert.equal((await request('auth/verify-otp', 'POST', null, { identifier: 'b@example.invalid', otp: '234567', purpose: 'login' })).status, 400);
   const reset = { email: 'b@example.invalid', otp: '234567', newPassword: 'new-password' };
   const resets = await Promise.all([request('auth/forgot-password/verify-reset', 'POST', null, reset), request('auth/forgot-password/verify-reset', 'POST', null, reset)]);

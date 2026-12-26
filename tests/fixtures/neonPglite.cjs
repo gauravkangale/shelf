@@ -27,6 +27,10 @@ Module._load = function(id, ...args) {
     // PGlite has built-in gen_random_uuid(), but pgcrypto is not bundled.
     if (/^CREATE EXTENSION IF NOT EXISTS "pgcrypto"/i.test(sql)) return [];
     const result = await db.query(sql, values.map(v => v instanceof Date ? v.toISOString() : v));
+    if (/^INSERT INTO reading_state/i.test(sql)) {
+      const check = await db.query('SELECT user_id, data FROM reading_state');
+      fs.writeFileSync(path.join(process.env.SHELF_DATA_DIR, 'reading-snapshot.json'), JSON.stringify(check.rows));
+    }
     if (/^(INSERT INTO users|UPDATE users)/i.test(sql)) {
       const snapshot = await db.query('SELECT email, otp_code FROM users');
       fs.writeFileSync(path.join(process.env.SHELF_DATA_DIR, 'sql-snapshot.json'), JSON.stringify({ users: snapshot.rows }));

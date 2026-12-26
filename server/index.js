@@ -52,8 +52,24 @@ function loadDb() {
 // ─── Local File Storage for Heavy Data (Books, Daily Notes) ─────────
 const shelfBooksDir = path.join(dataDir, 'shelf-books');
 const userStorage = createUserStorage(shelfBooksDir);
-const readUserData = id => userStorage.read(id);
-const writeUserData = (id, data) => userStorage.write(id, data);
+async function readUserData(id) {
+  if (isInMemory) return userStorage.read(id);
+  const [row] = await sql`SELECT data FROM reading_state WHERE user_id = ${id}`;
+  return row?.data || { books: {}, daily_notes: [] };
+}
+
+async function writeUserData(id, data) {
+  if (isInMemory) return userStorage.write(id, { ...userStorage.read(id), ...data });
+  await sql`
+    INSERT INTO reading_state (user_id, data) VALUES (${id}, ${JSON.stringify(data)}::jsonb)
+    ON CONFLICT (user_id) DO UPDATE SET data = reading_state.data || EXCLUDED.data, updated_at = NOW()
+  `;
+}
+
+async function removeUserData(id) {
+  if (!isInMemory) await sql`DELETE FROM reading_state WHERE user_id = ${id}`;
+  userStorage.remove(id);
+}
 
 // ─── DB & Email clients ───────────────────────────────────────────────────────
 let isInMemory = false;
@@ -112,7 +128,7 @@ async function sql(strings, ...values) {
 function simulateSqlInMemory(strings, values) {
   const query = strings.reduce((acc, str, i) => acc + str + (values[i] !== undefined ? `__VAL_${i}__` : ''), '').trim();
 
-  if (query.startsWith('CREATE') || query.startsWith('ALTER')) {
+  if (query.startsWith('CREATE') || query.startsWith('ALTER') || query.startsWith('DO $$') || query.startsWith('DROP TRIGGER')) {
     return [];
   }
 
@@ -1059,6 +1075,14 @@ async function initDb() {
   `;
   await sql`ALTER TABLE revoked_sessions ENABLE ROW LEVEL SECURITY`;
   await sql`
+    CREATE TABLE IF NOT EXISTS reading_state (
+      user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`ALTER TABLE reading_state ENABLE ROW LEVEL SECURITY`;
+  await sql`
     CREATE TABLE IF NOT EXISTS cohorts (
       id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       name          TEXT UNIQUE NOT NULL,
@@ -1306,7 +1330,21 @@ async function initDb() {
   } catch (seedErr) {
     console.error('⚠️ Seeding cohorts failed:', seedErr.message);
   }
-  userStorage.migrate(await sql`SELECT id, username FROM users`);
+  const existingAccounts = await sql`SELECT id, username FROM users`;
+  userStorage.migrate(existingAccounts);
+  if (!isInMemory) {
+    // Import accessible legacy files once, without replacing newer database state.
+    // A new host with no old volume will preserve existing Neon records.
+    for (const { id } of existingAccounts) {
+      const data = userStorage.read(id);
+      if (data.books?.title || data.daily_notes?.length) {
+        await sql`
+          INSERT INTO reading_state (user_id, data) VALUES (${id}, ${JSON.stringify(data)}::jsonb)
+          ON CONFLICT (user_id) DO NOTHING
+        `;
+      }
+    }
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1888,7 +1926,7 @@ app.delete('/api/local-data', verifyToken, async (req, res) => {
     const [user] = await sql`SELECT username FROM users WHERE id = ${userId}`;
     if (!user) return res.status(404).json({ error: 'User not found' });
     
-    userStorage.remove(userId);
+    await removeUserData(userId);
     
     // Also delete notes from DB
     await sql`DELETE FROM notes WHERE user_id = ${userId}`;
@@ -1969,7 +2007,7 @@ app.get('/api/books/current', verifyToken, async (req, res) => {
     const [user] = await sql`SELECT username FROM users WHERE id = ${userId}`;
     if (!user) return res.status(404).json({ error: 'User not found' });
     
-    const localData = readUserData(userId);
+    const localData = await readUserData(userId);
     const book = (localData.books && localData.books.title) ? localData.books : null;
     res.json({ book });
   } catch (err) {
@@ -1989,10 +2027,10 @@ app.post('/api/books/current', verifyToken, async (req, res) => {
     const [user] = await sql`SELECT name, username FROM users WHERE id = ${userId}`;
     if (!user) return res.status(404).json({ error: 'User not found' });
     
-    const localData = readUserData(userId);
+    const localData = await readUserData(userId);
     const isNewBook = !localData.books || localData.books.title !== book.title;
     localData.books = book;
-    writeUserData(userId, localData);
+    await writeUserData(userId, { books: book });
     
     if (isNewBook && !isInMemory) {
       try {
@@ -2374,7 +2412,7 @@ app.get('/api/users/activity', async (req, res) => {
 
     const activities = [];
     for (const u of activeUsers) {
-      const localData = readUserData(u.id);
+      const localData = await readUserData(u.id);
       const book = localData.books && localData.books.title ? localData.books : null;
       let latestNote = null;
       if (Array.isArray(localData.daily_notes) && localData.daily_notes.length > 0) {
@@ -2615,8 +2653,8 @@ app.get('/api/users/search', verifyToken, async (req, res) => {
       fsMap.set(otherId, status);
     });
 
-    const enriched = users.filter(u => u.preferences?.privacy?.profilePublic !== false).map(u => {
-      const localData = readUserData(u.id);
+    const enriched = await Promise.all(users.filter(u => u.preferences?.privacy?.profilePublic !== false).map(async u => {
+      const localData = await readUserData(u.id);
       const userBooks = localData.books || null;
       const isPublic = u.preferences?.privacy?.profilePublic !== false;
       return {
@@ -2633,7 +2671,7 @@ app.get('/api/users/search', verifyToken, async (req, res) => {
           totalPages: userBooks.totalPages || userBooks.total_pages
         } : null
       };
-    });
+    }));
 
     res.json({ users: enriched });
   } catch (err) {
@@ -2728,12 +2766,12 @@ app.get('/api/cohorts', verifyToken, async (req, res) => {
     `;
 
     const membersByCohort = new Map();
-    members.forEach(({ cohort_id, ...member }) => {
-      const localData = readUserData(member.id);
+    for (const { cohort_id, ...member } of members) {
+      const localData = await readUserData(member.id);
       member.books = localData.books;
       if (!membersByCohort.has(cohort_id)) membersByCohort.set(cohort_id, []);
       membersByCohort.get(cohort_id).push(member);
-    });
+    }
 
     const lastMessageByCohort = new Map(
       lastMessages.map(row => [row.cohort_id, row])
@@ -2983,7 +3021,7 @@ app.get('/api/teammates/mutual', verifyToken, async (req, res) => {
 
     const activities = [];
     for (const u of teammates) {
-      const localData = readUserData(u.id);
+      const localData = await readUserData(u.id);
       const book = localData.books && localData.books.title ? localData.books : null;
       let latestNote = null;
       if (Array.isArray(localData.daily_notes) && localData.daily_notes.length > 0) {
@@ -3459,7 +3497,7 @@ app.delete('/api/notifications/:id', verifyToken, async (req, res) => {
 });
 
 // ── GET /api/health ───────────────────────────────────────────────────────────
-app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'Shelf Auth API' }));
+app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'Shelf Auth API', storage: isInMemory ? 'local' : 'database', ...(process.env.RENDER_GIT_COMMIT ? { revision: process.env.RENDER_GIT_COMMIT } : {}) }));
 
 // ── GET /api/suggest ──────────────────────────────────────────────────────────
 app.get('/api/suggest', async (req, res) => {
@@ -3608,7 +3646,7 @@ app.delete('/api/users/account', verifyToken, async (req, res) => {
         DELETE FROM users WHERE id = ${userId}
       `;
     }
-    userStorage.remove(userId);
+    await removeUserData(userId);
     res.json({ success: true });
   } catch (err) {
     console.error('Delete account error:', err);

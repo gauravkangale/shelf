@@ -969,8 +969,8 @@
       });
     });
 
-    const RAILWAY_URL = "https://shelf-backend-production-872d.up.railway.app";
-    const API = RAILWAY_URL + "/api";
+    const configuredBase = "%VITE_API_BASE_URL%";
+    const API = (/^https?:\/\//.test(configuredBase) ? configuredBase.replace(/\/$/, "") : window.location.origin) + "/api";
     let mode = 'signin'; // 'signin' | 'signup'
     let currentStep = 1;
     let resendTimer = null;
