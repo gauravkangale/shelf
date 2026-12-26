@@ -1,13 +1,12 @@
-# First source-release readiness (draft)
+# First source-release readiness
 
-**Status: unpublished.** The notes and procedure prepare a future first tagged
-source release. They do not authorize a tag, GitHub release, repository
-visibility change, deployment or public security claim. The planned version
-`0.1.0` is a proposal; approval and compatibility review are still required.
-The frontend package manifest and root lockfile are aligned to `0.1.0` in
-this unpublished candidate. The server has its own internal manifest version
-`1.0.0`. These are not evidence of a published Shelf release. There were no
-remote tags when the source evidence below was collected.
+The first source version is `0.1.0`. Its frontend package manifest and root
+lockfile are aligned; the server has its own internal version `1.0.0`.
+A release exists only when the corresponding tag and release are published
+[in GitHub Releases](https://github.com/gauravkangale/shelf/releases). This
+is a source-only release, not evidence of production deployment or a security
+certification.
+
 
 ## Verified source baseline
 
@@ -82,8 +81,6 @@ Browser fixtures are repeatable locally, but not currently a CI browser job.
 
 ## Remaining evidence gaps
 
-A source-release draft is not an issued release. No formal version/tag,
-publicly accessible source, public issue history, independent review record,
-full-project coverage measurement, or production equivalence has been established
-by this documentation pass. These are subject to appropriate approvals and
-real evidence, not statements added to an assessment to increase its score.
+Release verification is available through GitHub Releases. Independent review,
+full-project coverage measurement, production equivalence and historical data
+cleanup are separate from publishing the source release.

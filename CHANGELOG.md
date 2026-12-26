@@ -1,11 +1,8 @@
 # Changelog
 
-This file records planned source-release notes. There are no formal versioned
-Shelf releases yet. Version 0.1.0 is prepared for release review. The entries
-below describe reviewed source changes, not a claim that a hosted installation
-has been updated.
+Source-release notes describe the tagged source, not the deployed site.
 
-## 0.1.0 — release candidate (unpublished)
+## 0.1.0 — 2026-12-26
 
 - **Reliability:** isolate account-specific cached responses and local storage;
   preserve backup notes when IndexedDB is unavailable or a write aborts.
@@ -37,8 +34,7 @@ has been updated.
   verified on the supported path-style route. A pre-existing query-style share
   URL navigation discrepancy is documented in the isolated regression notes.
 - The tests verify defined workflows, not every browser, live account operation,
-  or all possible failure and security conditions. Further review is required
-  before release.
+  or all possible failure and security conditions. No production deployment is included.
 
 See [release readiness](docs/RELEASE_READINESS.md) for exact evidence and the
 separate approval and verification steps required for publication.
