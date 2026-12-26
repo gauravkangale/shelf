@@ -1651,7 +1651,12 @@ export default function FriendsSection({ setActiveTab }) {
               color: 'var(--brass)', pointerEvents: 'none'
             }} />
             <input
-              type="text"
+              type="search"
+              name="reader-lookup"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label="Find readers"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search or find new readers..."

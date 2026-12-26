@@ -400,12 +400,7 @@ export default function FriendsList() {
         const data = await res.json();
         setSuggestResults(data.users || []);
       } else {
-        // Fallback demo suggestions when not authenticated
-        setSuggestResults([
-          { id: 'demo1', name: 'Priya Sharma', username: 'priya_reads', avatar_url: null },
-          { id: 'demo2', name: 'Arjun Mehta', username: 'arjunbooks', avatar_url: null },
-          { id: 'demo3', name: 'Rohan Verma', username: 'rohan_v', avatar_url: null },
-        ].filter(u => u.name.toLowerCase().includes(q.toLowerCase()) || u.username.toLowerCase().includes(q.toLowerCase())));
+        setSuggestResults([]);
       }
     } catch {
       setSuggestResults([]);
@@ -998,7 +993,12 @@ export default function FriendsList() {
               <Search size={14} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
               <input
                 autoFocus
-                type="text"
+                type="search"
+                name="reader-lookup"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-label="Find readers"
                 value={suggestQuery}
                 onChange={(e) => setSuggestQuery(e.target.value)}
                 placeholder="Search by name or username..."

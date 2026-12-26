@@ -2597,33 +2597,33 @@ app.post('/api/chat', verifyToken, async (req, res) => {
 app.get('/api/users/search', verifyToken, async (req, res) => {
   try {
     const userId = req.user.sub;
-    const { q } = req.query;
-    if (!q || q.trim().length < 1) {
-      return res.json({ users: [] });
+    const rawQuery = req.query.q ?? '';
+    if (typeof rawQuery !== 'string' || rawQuery.length > 100) {
+      return res.status(400).json({ error: 'Invalid reader search.' });
     }
-    const pattern = `%${q.trim().toLowerCase()}%`;
+    const query = rawQuery.trim().replace(/^@/, '').toLowerCase();
+    const requestedLimit = Number(req.query.limit);
+    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 10) : 8;
 
     let users = [];
     if (isInMemory) {
       users = inMemoryStore.users
-        .filter(u => u.id !== userId &&
-          ((u.username || '').toLowerCase().includes(q.trim().toLowerCase()) ||
-            (u.name || '').toLowerCase().includes(q.trim().toLowerCase())))
-        .slice(0, 10)
-        .map(u => ({
-          id: u.id,
-          name: u.name,
-          username: u.username,
-          avatar_url: u.avatar_url,
-          bio: u.bio, preferences: u.preferences
-        }));
+        .filter(u => u.id !== userId && u.is_verified === true &&
+          u.preferences?.privacy?.profilePublic !== false &&
+          ((u.username || '').toLowerCase().includes(query) ||
+            (u.name || '').toLowerCase().includes(query)))
+        .sort((a, b) => (a.username || '').localeCompare(b.username || '') || a.id.localeCompare(b.id))
+        .slice(0, limit);
     } else {
       users = await sql`
         SELECT id, name, username, avatar_url, bio, preferences
         FROM users
-        WHERE id != ${userId}
-          AND (LOWER(username) ILIKE ${pattern} OR LOWER(name) ILIKE ${pattern})
-        LIMIT 10
+        WHERE id != ${userId} AND is_verified = true
+          AND COALESCE(preferences #>> '{privacy,profilePublic}', 'true') != 'false'
+          AND (STRPOS(LOWER(COALESCE(username, '')), ${query}) > 0
+            OR STRPOS(LOWER(COALESCE(name, '')), ${query}) > 0)
+        ORDER BY LOWER(COALESCE(username, '')), id
+        LIMIT ${limit}
       `;
     }
 

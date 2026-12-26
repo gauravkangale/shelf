@@ -172,45 +172,52 @@ function NotificationPanel({ notifications, onDismiss, onMarkAllRead, onFriendRe
 function FindReadersPanel({ onClose, onProfileClick }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [searchError, setSearchError] = useState('');
+  const [retry, setRetry] = useState(0);
   // Map of userId → status: 'none' | 'pending_sent' | 'pending_received' | 'accepted'
   const [statusMap, setStatusMap] = useState({});
   const inputRef = useRef(null);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
-  // Search users — server now returns friendship_status per user
+  // An empty search returns discoverable readers; stale requests cannot replace newer results.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!query.trim()) { setResults([]); return; }
+    const controller = new AbortController();
     const t = setTimeout(async () => {
       setLoading(true);
+      setSearchError('');
+      setResults([]);
+      const timeout = setTimeout(() => controller.abort(), 90000);
       try {
         const tk = localStorage.getItem('shelf_auth_token');
-        const headers = tk ? { Authorization: `Bearer ${tk}` } : {};
+        if (!tk) throw new Error('Sign in to find readers.');
         const res = await fetch(
           `${import.meta.env.VITE_API_BASE_URL}/api/users/search?q=${encodeURIComponent(query.trim())}&limit=8`,
-          { headers }
+          { headers: { Authorization: `Bearer ${tk}` }, signal: controller.signal }
         );
-        if (res.ok) {
-          const data = await res.json();
-          const users = data.users || [];
-          setResults(users);
-          // Initialize status map from server response
-          const map = {};
-          users.forEach(u => { map[u.id] = u.friendship_status || 'none'; });
-          setStatusMap(prev => ({ ...prev, ...map }));
-        } else {
-          setResults([]);
+        if (!res.ok) throw new Error(res.status === 401 ? 'Sign in again to find readers.' : 'Could not load readers.');
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        const users = data.users || [];
+        setResults(users);
+        const map = {};
+        users.forEach(u => { map[u.id] = u.friendship_status || 'none'; });
+        setStatusMap(prev => ({ ...prev, ...map }));
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSearchError(error.message || 'Could not load readers.');
+        } else if (!cancelled) {
+          setSearchError('Server is taking too long. Try again.');
         }
-      } catch {
-        setResults([]);
       } finally {
-        setLoading(false);
+        clearTimeout(timeout);
+        if (!cancelled) setLoading(false);
       }
-    }, 300);
-    return () => clearTimeout(t);
-  }, [query]);
+    }, query.trim() ? 300 : 0);
+    let cancelled = false;
+    return () => { cancelled = true; clearTimeout(t); controller.abort(); };
+  }, [query, retry]);
 
   const sendRequest = async (userId) => {
     // Optimistic update
@@ -318,7 +325,12 @@ function FindReadersPanel({ onClose, onProfileClick }) {
         <Search size={13} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
         <input
           ref={inputRef}
-          type="text"
+          type="search"
+          name="reader-lookup"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-label="Find readers"
           value={query}
           onChange={e => setQuery(e.target.value)}
           placeholder="Search by name or @username..."
@@ -344,14 +356,15 @@ function FindReadersPanel({ onClose, onProfileClick }) {
             Searching...
           </p>
         )}
-        {!loading && query.trim() && results.length === 0 && (
-          <p style={{ textAlign: 'center', padding: '12px', color: 'var(--text-secondary)', fontSize: '12px', fontStyle: 'italic' }}>
-            No readers found
+        {!loading && searchError && (
+          <p role="alert" style={{ textAlign: 'center', padding: '12px', color: 'var(--text-secondary)', fontSize: '12px' }}>
+            {searchError}{' '}
+            <button onClick={() => setRetry(n => n + 1)} style={{ cursor: 'pointer', color: 'var(--accent-color)', border: 'none', background: 'none' }}>Retry</button>
           </p>
         )}
-        {!loading && !query.trim() && (
-          <p style={{ textAlign: 'center', padding: '12px', color: 'var(--text-secondary)', fontSize: '11px' }}>
-            Search for readers to connect with
+        {!loading && !searchError && results.length === 0 && (
+          <p style={{ textAlign: 'center', padding: '12px', color: 'var(--text-secondary)', fontSize: '12px', fontStyle: 'italic' }}>
+            {query.trim() ? 'No matching readers found' : 'No other public readers yet'}
           </p>
         )}
         {results.map(user => (

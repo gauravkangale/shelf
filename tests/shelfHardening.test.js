@@ -125,6 +125,17 @@ test('live local HTTP routes reject cross-account writes, replay and unsafe prof
   assert.equal(me.data.user.otp_code, undefined);
   assert.equal((await request('users/profile/reader_a')).status, 404);
   assert.equal((await request('users/profile/reader_a', 'GET', tokenA)).status, 200);
+  const discovery = await request('users/search', 'GET', tokenA);
+  assert.equal(discovery.status, 200);
+  assert.deepEqual(discovery.data.users.map(u => u.id), [b]);
+  assert.equal(discovery.data.users[0].email, undefined);
+  assert.equal(discovery.data.users[0].preferences, undefined);
+  assert.deepEqual((await request('users/search?q=%40READER_B', 'GET', tokenA)).data.users.map(u => u.id), [b]);
+  assert.deepEqual((await request('users/search?q=%25', 'GET', tokenA)).data.users, []);
+  assert.deepEqual((await request('users/search?q=reader_a', 'GET', tokenB)).data.users, []);
+  assert.deepEqual((await request('users/search?q=reader_c', 'GET', tokenB)).data.users, []);
+  assert.equal((await request('users/search?q=a&q=b', 'GET', tokenA)).status, 400);
+  assert.equal((await request('users/search')).status, 401);
   const profile = { name: 'Reader A', username: 'reader_a', email: 'attacker@example.invalid' };
   assert.equal((await request('users/profile', 'PUT', tokenA, profile)).status, 400);
   assert.equal((await request('users/profile', 'PUT', tokenA, { ...profile, email: 'a@example.invalid', username: '../outside' })).status, 400);
