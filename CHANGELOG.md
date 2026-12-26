@@ -1,10 +1,11 @@
 # Changelog
 
 This file records planned source-release notes. There are no formal versioned
-Shelf releases yet. The entries below describe reviewed source changes, not a
-claim that a hosted installation has been updated.
+Shelf releases yet. Version 0.1.0 is prepared for release review. The entries
+below describe reviewed source changes, not a claim that a hosted installation
+has been updated.
 
-## Unreleased — proposed first source version: 0.1.0
+## 0.1.0 — release candidate (unpublished)
 
 - **Reliability:** isolate account-specific cached responses and local storage;
   preserve backup notes when IndexedDB is unavailable or a write aborts.

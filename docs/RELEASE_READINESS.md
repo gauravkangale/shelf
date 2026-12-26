@@ -4,9 +4,9 @@
 source release. They do not authorize a tag, GitHub release, repository
 visibility change, deployment or public security claim. The planned version
 `0.1.0` is a proposal; approval and compatibility review are still required.
-The frontend currently has a private package manifest version `0.0.0` and the
-server manifest says `1.0.0`. Those internal values are not evidence of a Shelf
-source release, and this documentation does not change them. There were no
+The frontend package manifest and root lockfile are aligned to `0.1.0` in
+this unpublished candidate. The server has its own internal manifest version
+`1.0.0`. These are not evidence of a published Shelf release. There were no
 remote tags when the source evidence below was collected.
 
 ## Verified source baseline
