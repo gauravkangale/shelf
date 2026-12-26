@@ -1,188 +1,17 @@
   // eslint-disable-next-line no-unused-vars
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Pencil, Trash2, CheckSquare, Check, X, Plus } from 'lucide-react';
-import { BOOK_COLORS, INITIAL_SHORTCUTS } from '../constants';
+import { BOOK_COLORS } from '../constants';
 import BookShortcutModal from './BookShortcutModal';
-import { uGet, uSet } from '../utils/userKey';
+import { useShelfShortcuts } from '../hooks/useShelfShortcuts';
 import { useIsMobile } from '../hooks/useIsMobile';
 
-const SHORTCUTS_KEY = 'homepage_shortcuts';
 
 // Flag set in onDragStart to distinguish reorder vs trash drags
 let _dragTargetIsTrash = false;
 
 export default function BookmarksSection() {
-  const healShortcuts = (list) => {
-    if (!Array.isArray(list)) return [];
-    return list.map(s => {
-      const copy = { ...s };
-      if (copy.coverImage && copy.coverImage.startsWith('./')) {
-        copy.coverImage = copy.coverImage.substring(1);
-      }
-      if (copy.customImage && copy.customImage.startsWith('./')) {
-        copy.customImage = copy.customImage.substring(1);
-      }
-      if (!copy.coverImage && !copy.customImage) {
-        const titleLower = (copy.title || '').toLowerCase();
-        if (titleLower.includes('gmail')) copy.coverImage = '/1.jpeg';
-        else if (titleLower.includes('youtube')) copy.coverImage = '/2.jpeg';
-        else if (titleLower.includes('linkedin')) copy.coverImage = '/3.jpeg';
-        else if (titleLower.includes('github')) copy.coverImage = '/4.jpeg';
-        else if (titleLower.includes('portfolio')) copy.coverImage = '/5.jpeg';
-      }
-      return copy;
-    });
-  };
-
-  const API = import.meta.env.VITE_API_BASE_URL;
-
-  const [bookmarks, setBookmarks] = useState(() => {
-    const saved = uGet(SHORTCUTS_KEY);
-    if (saved && saved.length > 0) {
-      if (saved.some(s => s.title === 'The World of Ice and Fire' || s.title === 'Fantastic Beasts' || s.title === 'Reddit' || s.title === 'Google Calendar' || s.title === 'WhatsApp')) {
-        uSet(SHORTCUTS_KEY, INITIAL_SHORTCUTS);
-        return healShortcuts(INITIAL_SHORTCUTS);
-      }
-      return healShortcuts(saved);
-    }
-    return healShortcuts(INITIAL_SHORTCUTS);
-  });
-
-  useEffect(() => {
-    const fetchBookmarks = async () => {
-      const token = localStorage.getItem('shelf_auth_token');
-      const sourceStr = JSON.stringify(INITIAL_SHORTCUTS);
-      const lastSource = localStorage.getItem('homepage_shortcuts_source_bookmarks');
-
-      if (lastSource !== sourceStr) {
-        const healedDefault = healShortcuts(INITIAL_SHORTCUTS);
-        setBookmarks(healedDefault);
-        uSet(SHORTCUTS_KEY, healedDefault);
-        localStorage.setItem('homepage_shortcuts_source_bookmarks', sourceStr);
-
-        if (token) {
-          try {
-            await fetch(`${API}/api/bookmarks`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`
-              },
-              body: JSON.stringify({ bookmarks: INITIAL_SHORTCUTS })
-            });
-          } catch {
-            // Keep the local bookmarks when the optional server sync fails.
-          }
-        }
-        return;
-      }
-
-      if (!token) return;
-
-      try {
-        const res = await fetch(`${API}/api/bookmarks`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.bookmarks && Array.isArray(data.bookmarks) && data.bookmarks.length > 0) {
-            let healed = healShortcuts(data.bookmarks);
-            if (healed.some(s => s.title === 'Reddit' || s.title === 'Google Calendar' || s.title === 'WhatsApp')) {
-              healed = healShortcuts(INITIAL_SHORTCUTS);
-            }
-            setBookmarks(healed);
-            uSet(SHORTCUTS_KEY, healed);
-          }
-        }
-      } catch { /* offline — use localStorage */ }
-    };
-    fetchBookmarks();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Re-fetch when user switches account
-  useEffect(() => {
-    const reload = async () => {
-      const token = localStorage.getItem('shelf_auth_token');
-      const sourceStr = JSON.stringify(INITIAL_SHORTCUTS);
-      const lastSource = localStorage.getItem('homepage_shortcuts_source_bookmarks');
-
-      if (lastSource !== sourceStr) {
-        const healedDefault = healShortcuts(INITIAL_SHORTCUTS);
-        setBookmarks(healedDefault);
-        uSet(SHORTCUTS_KEY, healedDefault);
-        localStorage.setItem('homepage_shortcuts_source_bookmarks', sourceStr);
-
-        if (token) {
-          try {
-            await fetch(`${API}/api/bookmarks`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`
-              },
-              body: JSON.stringify({ bookmarks: INITIAL_SHORTCUTS })
-            });
-          } catch {
-            // Keep the local bookmarks when the optional server sync fails.
-          }
-        }
-        return;
-      }
-
-      if (token) {
-        try {
-          const res = await fetch(`${API}/api/bookmarks`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            const list = (data.bookmarks && data.bookmarks.length > 0) ? data.bookmarks : INITIAL_SHORTCUTS;
-            let healed = healShortcuts(list);
-            if (healed.some(s => s.title === 'Reddit' || s.title === 'Google Calendar' || s.title === 'WhatsApp')) {
-              healed = healShortcuts(INITIAL_SHORTCUTS);
-            }
-            setBookmarks(healed);
-            uSet(SHORTCUTS_KEY, healed);
-            return;
-          }
-        } catch { /* fall through */ }
-      }
-      const saved = uGet(SHORTCUTS_KEY);
-      if (saved && saved.some(s => s.title === 'Reddit' || s.title === 'Google Calendar' || s.title === 'WhatsApp')) {
-        uSet(SHORTCUTS_KEY, INITIAL_SHORTCUTS);
-        setBookmarks(healShortcuts(INITIAL_SHORTCUTS));
-      } else {
-        setBookmarks(healShortcuts((saved && saved.length > 0) ? saved : INITIAL_SHORTCUTS));
-      }
-    };
-    window.addEventListener('user-switched', reload);
-    return () => window.removeEventListener('user-switched', reload);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Sync bookmarks to DB
-  const syncBookmarksToDB = useCallback(async (list) => {
-    const token = localStorage.getItem('shelf_auth_token');
-    if (!token) return;
-    try {
-      await fetch(`${API}/api/bookmarks`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ bookmarks: list })
-      });
-    } catch { /* offline — localStorage is the fallback */ }
-  }, [API]);
-
-  // Save bookmarks (localStorage + DB)
-  const saveBookmarksList = useCallback((newList) => {
-    setBookmarks(newList);
-    uSet(SHORTCUTS_KEY, newList);
-    syncBookmarksToDB(newList);
-  }, [syncBookmarksToDB]);
+  const { list: bookmarks, save: saveBookmarksList, recoveryCount, recover, message } = useShelfShortcuts();
 
   // Selection mode states
   const [selectMode, setSelectMode] = useState(false);
@@ -219,10 +48,10 @@ export default function BookmarksSection() {
     }
   };
 
-  const deleteSelectedBookmarks = () => {
+  const deleteSelectedBookmarks = async () => {
     if (selectedIds.length === 0) return;
     const remaining = bookmarks.filter(b => !selectedIds.includes(b.id));
-    saveBookmarksList(remaining);
+    if (!await saveBookmarksList(remaining)) return;
     setSelectedIds([]);
     setSelectMode(false);
   };
@@ -253,7 +82,7 @@ export default function BookmarksSection() {
     setIsModalOpen(true);
   };
 
-  const handleSaveBookmark = (e) => {
+  const handleSaveBookmark = async (e) => {
     e.preventDefault();
     if (!shortcutTitle.trim() || !shortcutUrl.trim()) return;
 
@@ -275,7 +104,7 @@ export default function BookmarksSection() {
         shortcutKey: key.charAt(0).toUpperCase(),
         customImage: shortcutCustomImage
       } : b);
-      saveBookmarksList(updated);
+      if (!await saveBookmarksList(updated)) return;
     } else {
       const newBookmark = {
         id: Date.now(),
@@ -287,15 +116,15 @@ export default function BookmarksSection() {
         shortcutKey: key.charAt(0).toUpperCase(),
         customImage: shortcutCustomImage
       };
-      saveBookmarksList([...bookmarks, newBookmark]);
+      if (!await saveBookmarksList([...bookmarks, newBookmark])) return;
     }
 
     setIsModalOpen(false);
   };
 
-  const handleDeleteSingle = (id) => {
+  const handleDeleteSingle = async (id) => {
     const remaining = bookmarks.filter(b => b.id !== id);
-    saveBookmarksList(remaining);
+    if (!await saveBookmarksList(remaining)) return;
     setIsModalOpen(false);
   };
 
@@ -379,6 +208,8 @@ export default function BookmarksSection() {
           )}
         </div>
 
+        {message && <p role="status" style={{ color: 'var(--brass)', fontSize: 12 }}>{message}</p>}
+        {recoveryCount > 0 && <button onClick={recover}>Restore {recoveryCount} browser shortcuts</button>}
         {/* Action Controls */}
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           {selectMode ? (

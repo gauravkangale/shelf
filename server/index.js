@@ -399,6 +399,14 @@ function simulateSqlInMemory(strings, values) {
     inMemoryStore.revoked_sessions = inMemoryStore.revoked_sessions.filter(r => new Date(r.expires_at) > new Date());
     return [];
   }
+  if (query.startsWith('UPDATE users') && query.includes('shortcut_revision = shortcut_revision + 1')) {
+    const user = inMemoryStore.users.find(u => u.id === values[1] && (u.shortcut_revision || 0) === values[2]);
+    if (!user) return [];
+    user.shortcut_previous = user.shortcuts || [];
+    user.shortcuts = JSON.parse(values[0]);
+    user.shortcut_revision = (user.shortcut_revision || 0) + 1;
+    return [{ shortcut_revision: user.shortcut_revision }];
+  }
   if (query.startsWith('UPDATE users') && (query.includes('SET shortcuts =') || query.includes('SET bookmarks ='))) {
     const key = query.includes('SET shortcuts =') ? 'shortcuts' : 'bookmarks';
     const user = inMemoryStore.users.find(u => u.id === values[1]);
@@ -1242,6 +1250,8 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_expires_at TIMESTAMPTZ`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_purpose TEXT`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS shortcuts JSONB DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS shortcut_revision INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS shortcut_previous JSONB`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_version INTEGER NOT NULL DEFAULT 0`;
   await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_unique ON users (LOWER(username))`;
@@ -1791,95 +1801,56 @@ app.post('/api/auth/logout', verifyToken, async (req, res) => {
   }
 });
 
-// ── GET /api/shortcuts ────────────────────────────────────────────────────────
-app.get('/api/shortcuts', verifyToken, async (req, res) => {
-  try {
-    const userId = req.user.sub;
-    const [user] = await sql`
-      SELECT shortcuts FROM users WHERE id = ${userId}
-    `;
-    const rawShortcuts = Array.isArray(user?.shortcuts) ? user.shortcuts.filter(s => s && typeof s === 'object') : [];
-    const shortcuts = rawShortcuts.map(s => ({
-      id: s.id,
-      title: s.title,
-      url: s.url,
-      subtitle: s.subtitle || null,
-      author: s.author || null,
-      gradient: s.gradient || null,
-      shortcutKey: s.shortcutKey || s.shortcut_key || null,
-      customImage: s.customImage || s.custom_image || null,
-      coverImage: s.coverImage || s.cover_image || null
-    }));
-    res.json({ shortcuts });
-  } catch (err) {
-    console.error('Fetch shortcuts error:', err);
-    res.status(500).json({ error: 'Failed to fetch shortcuts.' });
-  }
-});
-
-// ── POST /api/shortcuts ───────────────────────────────────────────────────────
-app.post('/api/shortcuts', verifyToken, async (req, res) => {
-  try {
-    const userId = req.user.sub;
-    const { shortcuts } = req.body;
-    if (!Array.isArray(shortcuts)) {
-      return res.status(400).json({ error: 'shortcuts must be an array' });
+// Both views are one shelf. No default list is ever written on mount.
+function mergeShortcutLists(...lists) {
+  const result = [], seen = new Set(), ids = new Set();
+  for (const list of lists) {
+    for (const item of Array.isArray(list) ? list : []) {
+      if (!item || typeof item !== 'object' || typeof item.title !== 'string' || typeof item.url !== 'string') continue;
+      const copy = { ...item, shortcutKey: item.shortcutKey || item.shortcut_key || null, customImage: item.customImage || item.custom_image || null, coverImage: item.coverImage || item.cover_image || null };
+      const key = copy.url.trim() + '|' + (copy.shortcutKey || '').toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (copy.id == null || ids.has(String(copy.id))) copy.id = 'recovered-' + result.length + '-' + String(copy.id ?? 'item');
+      ids.add(String(copy.id));
+      result.push(copy);
     }
-    await sql`
-      UPDATE users
-      SET shortcuts = ${JSON.stringify(shortcuts)}
-      WHERE id = ${userId}
-    `;
-    res.json({ success: true });
+  }
+  return result;
+}
+app.get(['/api/shortcuts', '/api/bookmarks'], verifyToken, async (req, res) => {
+  try {
+    const [user] = await sql`SELECT shortcuts, bookmarks, shortcut_revision FROM users WHERE id = ${req.user.sub}`;
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    const revision = Number(user.shortcut_revision || 0);
+    const shortcuts = revision === 0 ? mergeShortcutLists(user.shortcuts, user.bookmarks) : mergeShortcutLists(user.shortcuts);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ shortcuts, bookmarks: shortcuts, revision, accountId: req.user.sub });
   } catch (err) {
-    console.error('Save shortcuts error:', err);
-    res.status(500).json({ error: 'Failed to save shortcuts.' });
+    console.error('Fetch shortcuts error:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch shortcuts.' });
   }
 });
-
-// ── GET /api/bookmarks ────────────────────────────────────────────────────────
-app.get('/api/bookmarks', verifyToken, async (req, res) => {
+app.post(['/api/shortcuts', '/api/bookmarks'], verifyToken, async (req, res) => {
   try {
-    const userId = req.user.sub;
-    const [user] = await sql`
-      SELECT bookmarks FROM users WHERE id = ${userId}
+    const shortcuts = req.body.shortcuts ?? req.body.bookmarks;
+    const { revision } = req.body;
+    if (!Number.isSafeInteger(revision) || revision < 0) return res.status(409).json({ error: 'Refresh Shelf before saving shortcuts.' });
+    if (!Array.isArray(shortcuts) || shortcuts.length > 500 || shortcuts.some(item => {
+      if (!item || typeof item !== 'object' || typeof item.title !== 'string' || typeof item.url !== 'string') return true;
+      try { return !['http:', 'https:'].includes(new URL(item.url).protocol); } catch { return true; }
+    })) return res.status(400).json({ error: 'Invalid shortcuts.' });
+    const rows = await sql`
+      UPDATE users SET shortcut_previous = shortcuts, shortcuts = ${JSON.stringify(shortcuts)}::jsonb,
+          shortcut_revision = shortcut_revision + 1
+      WHERE id = ${req.user.sub} AND shortcut_revision = ${revision}
+      RETURNING shortcut_revision
     `;
-    const raw = Array.isArray(user?.bookmarks) ? user.bookmarks.filter(b => b && typeof b === 'object') : [];
-    const bookmarks = raw.map(b => ({
-      id: b.id,
-      title: b.title,
-      url: b.url,
-      subtitle: b.subtitle || null,
-      author: b.author || null,
-      gradient: b.gradient || null,
-      shortcutKey: b.shortcutKey || b.shortcut_key || null,
-      customImage: b.customImage || b.custom_image || null,
-      coverImage: b.coverImage || b.cover_image || null
-    }));
-    res.json({ bookmarks });
+    if (!rows.length) return res.status(409).json({ error: 'Shortcuts changed in another tab. Refresh before saving.' });
+    return res.json({ success: true, revision: Number(rows[0].shortcut_revision) });
   } catch (err) {
-    console.error('Fetch bookmarks error:', err);
-    res.status(500).json({ error: 'Failed to fetch bookmarks.' });
-  }
-});
-
-// ── POST /api/bookmarks ───────────────────────────────────────────────────────
-app.post('/api/bookmarks', verifyToken, async (req, res) => {
-  try {
-    const userId = req.user.sub;
-    const { bookmarks } = req.body;
-    if (!Array.isArray(bookmarks)) {
-      return res.status(400).json({ error: 'bookmarks must be an array' });
-    }
-    await sql`
-      UPDATE users
-      SET bookmarks = ${JSON.stringify(bookmarks)}::jsonb
-      WHERE id = ${userId}
-    `;
-    res.json({ success: true });
-  } catch (err) {
-    console.error('Save bookmarks error:', err);
-    res.status(500).json({ error: 'Failed to save bookmarks.' });
+    console.error('Save shortcuts error:', err.message);
+    return res.status(500).json({ error: 'Failed to save shortcuts.' });
   }
 });
 

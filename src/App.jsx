@@ -1168,7 +1168,9 @@ function ShelfApp() {
             );
             if (matchingShortcut) {
               e.preventDefault();
-              window.open(matchingShortcut.url, '_blank');
+              if (['http:', 'https:'].includes(new URL(matchingShortcut.url).protocol)) {
+                window.open(matchingShortcut.url, '_blank', 'noopener,noreferrer');
+              }
             }
           } catch (err) {
             console.error(err);
@@ -1185,6 +1187,7 @@ function ShelfApp() {
       case 'home':
         return (
           <Homepage
+            key={activeProfile?.id}
             activeProfile={activeProfile}
             profileAccounts={profileAccounts}
             switchProfileAccount={switchProfileAccount}
@@ -1216,7 +1219,7 @@ function ShelfApp() {
           </div>
         );
       case 'bookmarks':
-        return <BookmarksSection />;
+        return <BookmarksSection key={activeProfile?.id} />;
       case 'settings':
         return (
           <ProfileSettings

@@ -8,8 +8,8 @@ import NewSeriesCollection from './NewSeriesCollection';
 import RightSidebar from './RightSidebar';
 import BookShortcutModal from './BookShortcutModal';
 import NotesInputSection from './NotesInputSection';
-import { BOOK_COLORS, INITIAL_SHORTCUTS } from '../constants';
-import { uGet, uSet } from '../utils/userKey';
+import { BOOK_COLORS } from '../constants';
+import { useShelfShortcuts } from '../hooks/useShelfShortcuts';
 import { useIsMobile } from '../hooks/useIsMobile';
 
 export default function Homepage({
@@ -39,95 +39,7 @@ export default function Homepage({
   const [searchEngine, setSearchEngine] = useState('google'); // 'google' or 'shelf'
   const [searchQuery, setSearchQuery] = useState('');
 
-  const healShortcuts = (list) => {
-    if (!Array.isArray(list)) return [];
-    return list.map(s => {
-      const copy = { ...s };
-      if (copy.coverImage && copy.coverImage.startsWith('./')) {
-        copy.coverImage = copy.coverImage.substring(1);
-      }
-      if (copy.customImage && copy.customImage.startsWith('./')) {
-        copy.customImage = copy.customImage.substring(1);
-      }
-      if (!copy.coverImage && !copy.customImage) {
-        const titleLower = (copy.title || '').toLowerCase();
-        if (titleLower.includes('gmail')) copy.coverImage = '/1.jpeg';
-        else if (titleLower.includes('youtube')) copy.coverImage = '/2.jpeg';
-        else if (titleLower.includes('linkedin')) copy.coverImage = '/3.jpeg';
-        else if (titleLower.includes('github')) copy.coverImage = '/4.jpeg';
-        else if (titleLower.includes('portfolio')) copy.coverImage = '/5.jpeg';
-      }
-      return copy;
-    });
-  };
-
-  // Shortcuts/bookmarks shelf
-  const [shortcuts, setShortcuts] = useState(() => {
-    // Quick fallback
-    const saved = uGet('homepage_shortcuts');
-    if (saved && saved.length > 0) {
-      if (saved.some(s => s.title === 'Reddit' || s.title === 'Google Calendar' || s.title === 'WhatsApp')) {
-        uSet('homepage_shortcuts', INITIAL_SHORTCUTS);
-        return healShortcuts(INITIAL_SHORTCUTS);
-      }
-      return healShortcuts(saved);
-    }
-    return healShortcuts(INITIAL_SHORTCUTS);
-  });
-
-  // Fetch true shortcuts from server
-  useEffect(() => {
-    const fetchShortcuts = async () => {
-      const token = localStorage.getItem('shelf_auth_token');
-      const sourceStr = JSON.stringify(INITIAL_SHORTCUTS);
-      const lastSource = localStorage.getItem('homepage_shortcuts_source');
-
-      if (lastSource !== sourceStr) {
-        const healedDefault = healShortcuts(INITIAL_SHORTCUTS);
-        setShortcuts(healedDefault);
-        uSet('homepage_shortcuts', healedDefault);
-        localStorage.setItem('homepage_shortcuts_source', sourceStr);
-
-        if (token) {
-          try {
-            await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/shortcuts`, {
-              method: 'POST',
-              headers: { 
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}` 
-              },
-              body: JSON.stringify({ shortcuts: INITIAL_SHORTCUTS })
-            });
-          } catch {
-            // Keep the local shortcuts when the optional server sync fails.
-          }
-        }
-        return;
-      }
-
-      if (!token) return;
-
-      try {
-        const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/shortcuts`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.shortcuts && Array.isArray(data.shortcuts)) {
-            let healed = healShortcuts(data.shortcuts);
-            if (healed.some(s => s.title === 'Reddit' || s.title === 'Google Calendar' || s.title === 'WhatsApp')) {
-              healed = healShortcuts(INITIAL_SHORTCUTS);
-            }
-            setShortcuts(healed);
-            uSet('homepage_shortcuts', healed);
-          }
-        }
-    
-  // eslint-disable-next-line no-unused-vars
-      } catch (err) { /* ignore */ }
-    };
-    fetchShortcuts();
-  }, []);
+  const { list: shortcuts, save: setShortcuts, recoveryCount, recover, message } = useShelfShortcuts();
 
   // Modal open/close state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -142,32 +54,6 @@ export default function Homepage({
   const [shortcutKey, setShortcutKey] = useState('');
   const [editId, setEditId] = useState(null);
 
-  // Persist shortcuts
-  useEffect(() => {
-    uSet('homepage_shortcuts', shortcuts);
-    
-    // Sync to backend
-    const syncShortcuts = async () => {
-      const token = localStorage.getItem('shelf_auth_token');
-      if (!token) return;
-      try {
-        await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/shortcuts`, {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}` 
-          },
-          body: JSON.stringify({ shortcuts })
-        });
-   
-  // eslint-disable-next-line no-unused-vars
-      } catch (err) { /* ignore */ }
-    };
-    
-    // Only sync if they aren't the default INITIAL_SHORTCUTS exactly
-    syncShortcuts();
-  }, [shortcuts]);
-
   // Listen for trash-drop bookmark deletions (from Header trash zone)
   useEffect(() => {
     const handler = (e) => {
@@ -178,7 +64,7 @@ export default function Homepage({
     };
     window.addEventListener('delete-bookmark', handler);
     return () => window.removeEventListener('delete-bookmark', handler);
-  }, []);
+  }, [setShortcuts]);
 
   // Handle Search submit
   const handleSearchSubmit = (e, customQuery = null) => {
@@ -222,7 +108,7 @@ export default function Homepage({
   };
 
   // Handle saving shortcut
-  const saveShortcut = (e) => {
+  const saveShortcut = async (e) => {
     e.preventDefault();
     if (!shortcutTitle.trim() || !shortcutUrl.trim()) return;
 
@@ -234,7 +120,7 @@ export default function Homepage({
     const key = shortcutKey.trim() || shortcutTitle.trim().charAt(0).toUpperCase();
 
     if (editId) {
-      setShortcuts(shortcuts.map(s => s.id === editId ? {
+      if (!await setShortcuts(shortcuts.map(s => s.id === editId ? {
         ...s,
         title: shortcutTitle,
         subtitle: shortcutSubtitle,
@@ -243,7 +129,7 @@ export default function Homepage({
         gradient: selectedGradient,
         shortcutKey: key.charAt(0).toUpperCase(),
         customImage: shortcutCustomImage
-      } : s));
+      } : s))) return;
     } else {
       const newShortcut = {
         id: Date.now(),
@@ -255,15 +141,15 @@ export default function Homepage({
         shortcutKey: key.charAt(0).toUpperCase(),
         customImage: shortcutCustomImage
       };
-      setShortcuts([...shortcuts, newShortcut]);
+      if (!await setShortcuts([...shortcuts, newShortcut])) return;
     }
 
     setIsModalOpen(false);
   };
 
   // Delete shortcut
-  const deleteShortcut = (id) => {
-    setShortcuts(shortcuts.filter(s => s.id !== id));
+  const deleteShortcut = async (id) => {
+    if (!await setShortcuts(shortcuts.filter(s => s.id !== id))) return;
     setIsModalOpen(false);
   };
 
@@ -431,6 +317,8 @@ export default function Homepage({
           {/* Welcome Message Card */}
           <WelcomeCard activeProfileName={activeProfile.name} />
 
+          {message && <p role="status" style={{ color: 'var(--brass)', fontSize: 12 }}>{message}</p>}
+          {recoveryCount > 0 && <button className="button" onClick={recover}>Restore {recoveryCount} browser shortcuts</button>}
           {/* Popular Book-Styled Shortcuts Grid */}
           <BookShelf
             displayedShortcuts={displayedShortcuts}
