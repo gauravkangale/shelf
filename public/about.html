@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About Shelf | A Personal Reading Workspace</title>
+  <meta name="description" content="Discover Shelf, a browser workspace for organizing books, collecting bookmarks, taking notes and building focused reading habits.">
+  <link rel="canonical" href="https://shelf-books.web.app/about.html">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Shelf">
+  <meta property="og:title" content="Meet Shelf — your personal reading workspace">
+  <meta property="og:description" content="Your books, bookmarks, notes and focused reading sessions in one place.">
+  <meta property="og:url" content="https://shelf-books.web.app/about.html">
+  <meta property="og:image" content="https://shelf-books.web.app/share-card.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Shelf — illustrated books and reading dashboard.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Meet Shelf — your personal reading workspace">
+  <meta name="twitter:description" content="Your books, bookmarks, notes and focused reading sessions in one place.">
+  <meta name="twitter:image" content="https://shelf-books.web.app/share-card.jpg">
+  <style>
+    :root {color-scheme:light; --ink:#292a25; --paper:#f5f4ee; --muted:#585951; --line:#d6d2c6; --green:#32483c;}
+    * {box-sizing:border-box}
+    body {margin:0;background:var(--paper);color:var(--ink);font:1rem/1.65 system-ui,-apple-system,sans-serif}
+    main,header,footer {max-width:1060px;margin:auto;padding:1.25rem clamp(1.1rem,5vw,4rem)}
+    header {display:flex;align-items:center;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--line)}
+    .brand {font:700 1.5rem Georgia,serif;color:var(--ink);text-decoration:none}
+    .hero {display:grid;grid-template-columns:1.05fr 1fr;gap:2.25rem;align-items:center;padding:3.5rem 0 2rem}
+    .eyebrow {font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.15em;color:var(--green)}
+    h1 {font:400 clamp(2.6rem,6vw,4.4rem)/1.04 Georgia,serif;letter-spacing:-.04em;margin:.55rem 0 1.1rem}
+    h2 {font:400 2rem/1.2 Georgia,serif}
+    p {color:var(--muted)}
+    a {color:var(--green)}
+    .button {display:inline-block;background:var(--green);color:#fff;font-weight:600;border-radius:.35rem;padding:.8rem 1.15rem;text-decoration:none}
+    .cover {display:block;width:100%;height:auto;border-radius:.75rem;border:1px solid var(--line)}
+    .grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+    .card {background:#fffdf5;border:1px solid var(--line);border-radius:.6rem;padding:1.25rem}
+    .card h3 {font:600 1.2rem Georgia,serif;margin:.25rem 0}
+    .card p {margin:.45rem 0}
+    footer {border-top:1px solid var(--line);margin-top:2.5rem;font-size:.9rem}
+    a:focus-visible {outline:3px solid #b33933;outline-offset:4px}
+    @media(max-width:700px) {.hero,.grid {grid-template-columns:1fr}.hero {padding:2rem 0 1rem} main {padding-top:0}}
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/" class="brand">Shelf</a>
+    <a href="/#home">Open workspace ↗</a>
+  </header>
+  <main>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">A personal reading workspace</p>
+        <h1>Make room for what you read.</h1>
+        <p>Shelf brings your books, bookmarks, reading notes and focus sessions together in a quiet browser workspace.</p>
+        <a class="button" href="/#home">Open Shelf ↗</a>
+      </div>
+      <img class="cover" src="/share-card.jpg" width="1200" height="630" alt="Illustrated books and Shelf reading dashboard">
+    </section>
+    <section aria-labelledby="features">
+      <h2 id="features">Keep your reading life together</h2>
+      <div class="grid">
+        <article class="card"><h3>Personal library</h3><p>Organize your books and customize the way their covers are displayed.</p></article>
+        <article class="card"><h3>Bookmarks</h3><p>Keep the websites you want to revisit alongside your reading list.</p></article>
+        <article class="card"><h3>Daily notes &amp; notebook</h3><p>Capture thoughts, plans and passages in dedicated writing spaces.</p></article>
+        <article class="card"><h3>Reading timer</h3><p>Set aside time to concentrate on a reading session.</p></article>
+      </div>
+    </section>
+  </main>
+  <footer>Created by <a href="https://grvua.me/">Gaurav Kangale</a>. <a href="/#home">Start using Shelf</a>.</footer>
+</body>
+</html>
