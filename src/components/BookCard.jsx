@@ -63,7 +63,6 @@ export default function BookCard({ item, openEditModal }) {
               <Pencil size={11} />
             </button>
 
-            <div className="book-cover-title">{item.title}</div>
             <div className="book-cover-author">{item.author}</div>
           </div>
         </div>

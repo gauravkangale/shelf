@@ -2939,6 +2939,7 @@ export default function NotebookScratchpad() {
                     onFocus={handleEditorFocus}
                     placeholder="Jot down quick study notes, links, or clips..."
                     className={`scratchpad-editor ${paperStyle}`}
+                    data-adaptive-paper={paperColor.startsWith('var') || undefined}
                     spellCheck={spellcheck}
                     autoCapitalize={autoCapitalize ? 'sentences' : 'none'}
                     key={`${spellcheck}-${autoCapitalize}`}
@@ -4860,6 +4861,7 @@ export default function NotebookScratchpad() {
                             onFocus={handleEditorFocus}
                             placeholder="Write your thoughts, paste codes, or draft ideas..."
                             className={`scratchpad-editor ${paperStyle}`}
+                    data-adaptive-paper={paperColor.startsWith('var') || undefined}
                             spellCheck={spellcheck}
                             autoCapitalize={autoCapitalize ? 'sentences' : 'none'}
                             key={`${spellcheck}-${autoCapitalize}`}

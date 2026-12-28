@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Search, Send, ArrowLeft, BookOpen, Trash2, Users, MessageSquare, Image, X, MoreVertical, BookUser, MessageCircle, ExternalLink, Download, UserMinus } from 'lucide-react';
+import { Search, Send, ArrowLeft, BookOpen, Trash2, MessageSquare, Image, X, MoreVertical, BookUser, MessageCircle, ExternalLink, Download, UserMinus, LockKeyhole, LockKeyholeOpen, ArrowUpRight } from 'lucide-react';
 import Avatar from './Avatar';
+import './DirectConversations.css';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useAlert } from '../context/useAlert';
 
@@ -631,6 +632,7 @@ function ChatView({ friend, currentUser, token, onBack }) {
       {/* Messages Area */}
       <div
         ref={chatContainerRef}
+        className="shelf-chat-paper"
         style={{
           flex: 1,
           overflowY: 'auto',
@@ -638,13 +640,6 @@ function ChatView({ friend, currentUser, token, onBack }) {
           display: 'flex',
           flexDirection: 'column',
           gap: '22px',
-          background: `
-      radial-gradient(circle at top right, rgba(255, 214, 102, 0.12), transparent 35%),
-      radial-gradient(circle at bottom left, rgba(99, 102, 241, 0.08), transparent 40%),
-      linear-gradient(180deg, #fffdf8 0%, #fcfaf4 100%)
-    `,
-          borderLeft: '1px solid rgba(0,0,0,0.06)',
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.7)',
           scrollBehavior: 'smooth',
           position: 'relative'
         }}
@@ -704,7 +699,7 @@ function ChatView({ friend, currentUser, token, onBack }) {
                   textAlign: 'center', fontSize: '11px', color: 'var(--brass)',
                   margin: '16px 0 8px', fontWeight: '700', letterSpacing: '0.05em'
                 }}>
-                  {new Date(m.createdAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} at {formatTime(m.createdAt)}
+                  <span className="shelf-chat-date">{new Date(m.createdAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · {new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span>
                 </div>
               )}
               <div style={{
@@ -754,14 +749,14 @@ function ChatView({ friend, currentUser, token, onBack }) {
                         }}
                         style={{
                           borderRadius: isSelf ? '22px 22px 6px 22px' : '22px 22px 22px 6px',
-                          background: isSelf ? '#fad3d8' : '#e6f2fb',
-                          color: '#443c3d',
+                          background: isSelf ? 'color-mix(in srgb,var(--accent-color) 16%,var(--panel-bg))' : 'var(--panel-bg)',
+                          color: 'var(--text-primary)',
                           fontSize: '14.5px',
                           fontWeight: '500',
                           lineHeight: 1.5,
                           wordBreak: 'break-word',
                           boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                          border: isSelected ? '2px solid var(--accent-color, #b33533)' : (isSelf ? '2px solid #eab7bc' : '2px solid #b8d0e6'),
+                          border: isSelected ? '2px solid var(--accent-color, #b33533)' : '1px solid var(--border-color)',
                           cursor: isSelectMode ? 'pointer' : 'default',
                           padding: '12px 18px',
                           position: 'relative'
@@ -1371,6 +1366,28 @@ function FriendCard({ friend, active, onClick, isFriend, onUnfriend }) {
   // eslint-disable-next-line no-unused-vars
 export default function FriendsSection({ setActiveTab }) {
   const { cAlert, cConfirm } = useAlert();
+  const chatSearchRef = useRef(null);
+  const chatMotionRef = useRef(null);
+  const moveChatGraphic = (event) => {
+    const button = chatMotionRef.current;
+    if (!button || event.pointerType === "touch") return;
+    const bounds = button.getBoundingClientRect();
+    const x = Math.max(-11, Math.min(11, (event.clientX - bounds.left - bounds.width / 2) / 30));
+    const y = Math.max(-11, Math.min(11, (event.clientY - bounds.top - bounds.height / 2) / 30));
+    button.style.setProperty("--chat-x", x + "px");
+    button.style.setProperty("--chat-y", y + "px");
+    button.style.setProperty("--gaze-x", (x * .38) + "px");
+    button.style.setProperty("--gaze-y", (y * .38) + "px");
+    button.style.setProperty("--chat-tilt", (x * .57) + "deg");
+  };
+  const resetChatGraphic = () => {
+    chatMotionRef.current?.style.setProperty("--chat-x", "0px");
+    chatMotionRef.current?.style.setProperty("--chat-y", "0px");
+    chatMotionRef.current?.style.setProperty("--gaze-x", "0px");
+    chatMotionRef.current?.style.setProperty("--gaze-y", "0px");
+    chatMotionRef.current?.style.setProperty("--chat-tilt", "0deg");
+  };
+
   const [friends, setFriends] = useState([]);
   const [teammates, setTeammates] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1621,7 +1638,7 @@ export default function FriendsSection({ setActiveTab }) {
 
       {/* LEFT SIDEBAR PANEL (Contacts/List) */}
       <div style={{
-        width: isMobile ? '100%' : '360px',
+        width: isMobile ? '100%' : '328px',
         borderRight: isMobile ? 'none' : '1px solid var(--border-color)',
         background: 'var(--surface-bg)',
         display: selectedChat && isMobile ? 'none' : 'flex',
@@ -1630,61 +1647,37 @@ export default function FriendsSection({ setActiveTab }) {
         flexShrink: 0
       }} className={`chat-left-pane ${selectedChat ? 'chat-pane-hidden-mobile' : ''}`}>
 
-        {/* Sidebar Header */}
-        <div style={{
-          padding: isMobile ? '16px 14px 12px' : '24px 20px 16px',
-          borderBottom: '1px solid var(--border-color)',
-          background: 'var(--surface-bg)',
-          flexShrink: 0
-        }}>
-          <h2 style={{
-            fontFamily: 'var(--font-serif)', fontSize: '20px', fontWeight: '700',
-            color: 'var(--ink)', margin: '0 0 16px 0', display: 'flex', alignItems: 'center', gap: '8px'
-          }}>
-            <Users size={18} style={{ color: 'var(--brass)' }} />
-            Direct Conversations
-          </h2>
-
-          <div style={{ position: 'relative', width: '100%' }}>
-            <Search size={14} style={{
-              position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)',
-              color: 'var(--brass)', pointerEvents: 'none'
-            }} />
+        <header className="dc-sidebar-header">
+          <div className="dc-section-label">SHELF / MESSAGES</div>
+          <h2>Direct Conversations</h2>
+          <div className="dc-search">
+            <Search size={16} aria-hidden="true" />
             <input
-              type="text"
+              ref={chatSearchRef}
+              type="search"
+              aria-label="Search readers"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search or find new readers..."
-              style={{
-                width: '100%', boxSizing: 'border-box',
-                padding: '9px 12px 9px 36px', border: '1.5px solid transparent',
-                borderRadius: '20px', background: 'rgba(0,0,0,0.05)',
-                fontFamily: 'var(--font-sans)', fontSize: '13px',
-                color: 'var(--ink)', outline: 'none', transition: 'all 0.2s'
-              }}
-              onFocus={e => { e.target.style.borderColor = 'var(--accent-color)'; e.target.style.background = 'var(--surface-bg)'; }}
-              onBlur={e => { e.target.style.borderColor = 'transparent'; e.target.style.background = 'rgba(0,0,0,0.05)'; }}
+              placeholder="Search readers..."
             />
           </div>
-        </div>
+        </header>
 
         {/* Contacts List Body */}
-        <div style={{
-          flex: 1,
-          overflowY: 'auto',
-          padding: '16px 14px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px'
-        }}>
+        <div className="dc-contacts">
+          <div className="dc-list-label">{isSearchMode && token ? "Readers" : "Conversations"}</div>
           {!token ? (
-            <div style={{
-              padding: '24px 20px', textAlign: 'center', background: 'rgba(0,0,0,0.02)', borderRadius: '16px', border: '1px dashed var(--border-color)'
-            }}>
-              <div style={{ fontSize: '20px', marginBottom: '8px' }}>🔐</div>
-              <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--ink)', marginBottom: '4px' }}>Sign in to chat</div>
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Log in to talk with other readers.</div>
-            </div>
+            <a className="dc-signin-tile" href="/login.html">
+              <span className="dc-signin-mark" aria-hidden="true">
+                <LockKeyhole className="dc-lock-closed" size={20} strokeWidth={1.6} />
+                <LockKeyholeOpen className="dc-lock-open" size={20} strokeWidth={1.6} />
+              </span>
+              <span className="dc-signin-copy">
+                <strong>Sign in to Shelf</strong>
+                <span>Connect with readers</span>
+              </span>
+              <ArrowUpRight className="dc-signin-arrow" size={19} strokeWidth={1.6} aria-hidden="true" />
+            </a>
           ) : isSearchMode ? (
             // Search Mode Results
             <>
@@ -1720,15 +1713,10 @@ export default function FriendsSection({ setActiveTab }) {
               Loading contacts...
             </div>
           ) : filteredList.length === 0 ? (
-            // Empty State
-            <div style={{
-              padding: '24px 20px', textAlign: 'center', background: 'rgba(0,0,0,0.01)', borderRadius: '16px', border: '1px dashed var(--border-color)'
-            }}>
-              <div style={{ fontSize: '24px', marginBottom: '8px' }}><BookUser /></div>
-              <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--ink)', marginBottom: '4px' }}>No contacts yet</div>
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                Search for readers by name above to start a conversation.
-              </div>
+            <div className="dc-guest-card">
+              <div className="dc-guest-icon"><BookUser size={18} strokeWidth={1.7} /></div>
+              <h3>No contacts yet</h3>
+              <p>Find a reader by name to start a conversation.</p>
             </div>
           ) : (
             // Render all list items
@@ -1761,40 +1749,36 @@ export default function FriendsSection({ setActiveTab }) {
             onBack={() => setSelectedChat(null)}
           />
         ) : (
-          /* Empty Chat State (No conversation active) */
-          <div style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            alignItems: 'center',
-            background: 'var(--option-bg, #f7f3e9)',
-            padding: '40px',
-            textAlign: 'center'
-          }}>
-            <div style={{
-              width: '120px', height: '120px', borderRadius: '50%',
-              background: 'var(--surface-bg)', border: '1.5px solid var(--border-color)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: '0 8px 30px rgba(0,0,0,0.04)', marginBottom: '24px',
-              animation: 'bounceSlow 4s ease-in-out infinite'
-            }}>
-              <MessageSquare size={48} style={{ color: 'var(--accent-color)', opacity: 0.8 }} />
+          <div className="dc-empty-pane">
+            <div className="dc-empty-content" onPointerMove={moveChatGraphic} onPointerLeave={resetChatGraphic}>
+              <button ref={chatMotionRef} type="button" className="dc-chat-orb"
+                aria-label={token ? "Find a reader" : "Sign in to Shelf"}
+                onClick={() => token ? chatSearchRef.current?.focus() : window.location.assign("/login.html")}>
+                <span className="dc-orb-symbol" aria-hidden="true">
+                  <svg viewBox="0 0 92 78" width="83" height="71" fill="none">
+                    <g className="dc-reply-character">
+                      <path d="M64 16c13 0 22 9 22 20 0 6-3 11-7 15l2 9-10-5c-2 1-5 1-7 1-13 0-22-9-22-20s9-20 22-20Z" fill="var(--option-bg)" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+                      <g className="dc-reply-eyes" fill="currentColor"><circle cx="60" cy="34" r="2"/><circle cx="69" cy="34" r="2"/></g>
+                      <path d="M62 41q4 4 8 0" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+                    </g>
+                    <g className="dc-chat-character">
+                      <path d="M36 12C18 12 6 24 6 39c0 8 4 15 10 20l-3 11 13-6c3 1 7 2 10 2 18 0 31-12 31-27S54 12 36 12Z" fill="var(--panel-bg)" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
+                      <g className="dc-chat-face">
+                        <g className="dc-chat-eyes">
+                          <ellipse cx="28" cy="35" rx="5.5" ry="6.5" fill="var(--option-bg)" stroke="currentColor" strokeWidth=".8"/>
+                          <ellipse cx="44" cy="35" rx="5.5" ry="6.5" fill="var(--option-bg)" stroke="currentColor" strokeWidth=".8"/>
+                          <g className="dc-chat-pupils" fill="currentColor"><circle cx="28" cy="35" r="2.5"/><circle cx="44" cy="35" r="2.5"/></g>
+                        </g>
+                        <path className="dc-chat-smile" d="M31 47q5 5 10 0" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+                        <path className="dc-chat-happy" d="M30 46q6 11 12 0Z" fill="currentColor"/>
+                      </g>
+                    </g>
+                    <g className="dc-reply-spark" fill="currentColor"><circle cx="75" cy="9" r="1.7"/><circle cx="85" cy="5" r="1.3"/><circle cx="89" cy="14" r="1.2"/></g>
+                  </svg>
+                </span>
+              </button>
+              <p className="dc-empty-hint">{token ? "Select a conversation to begin." : "Sign in to start a conversation."}</p>
             </div>
-
-            <h3 style={{
-              fontFamily: 'var(--font-serif, Georgia, serif)', fontSize: '22px', fontWeight: '700',
-              color: 'var(--ink)', margin: '0 0 10px 0'
-            }}>
-              Your Library Chatroom
-            </h3>
-
-            <p style={{
-              fontSize: '13.5px', color: 'var(--text-secondary)',
-              maxWidth: '360px', lineHeight: 1.6, margin: 0
-            }}>
-              Select a conversation from the sidebar to view messages, share ideas, and exchange book progress reports!
-            </p>
           </div>
         )}
       </div>
@@ -1802,10 +1786,6 @@ export default function FriendsSection({ setActiveTab }) {
       {/* Styled Responsive Rules and Animations */}
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes bounceSlow {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-8px); }
-        }
         .chat-image:hover {
           transform: scale(1.02);
         }

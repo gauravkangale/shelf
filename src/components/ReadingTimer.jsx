@@ -3,6 +3,7 @@ import { THEME_COLOR_ROLES } from "../utils/themePresets";
 import { Pencil, Sun, Moon, Plus, Trash2, Check } from "lucide-react";
 import { uGet, uSet } from "../utils/userKey";
 import NotebookScratchpad from "./NotebookScratchpad";
+import WorldBriefing from "./WorldBriefing";
 import { useAlert } from "../context/useAlert";
 
 export default function DesktopNeumorphicDashboard({ username }) {
@@ -10,7 +11,6 @@ export default function DesktopNeumorphicDashboard({ username }) {
     const [time, setTime] = useState(new Date());
     const [, setWeather] = useState(null);
     const [, setCryptoData] = useState(null);
-    const [newsData, setNewsData] = useState(null);
     const [image, setImage] = useState(() => uGet('dashboard_image') || null);
     const fileInputRef = React.useRef(null);
 
@@ -274,19 +274,8 @@ export default function DesktopNeumorphicDashboard({ username }) {
             }
         };
 
-        const fetchNews = async () => {
-            try {
-                const res = await fetch("https://api.rss2json.com/v1/api.json?rss_url=https://techcrunch.com/feed/");
-                const data = await res.json();
-                if (res.ok) setNewsData(data.items.slice(0, 4));
-            } catch (err) {
-                console.error(err);
-            }
-        };
-
         fetchWeather();
         fetchCrypto();
-        fetchNews();
     }, []);
 
     return (
@@ -555,90 +544,7 @@ export default function DesktopNeumorphicDashboard({ username }) {
                 </div>
 
                 {/* ================= IT / SOFTWARE NEWS ================= */}
-                <div
-                    style={{
-                        backgroundColor: `var(${THEME_COLOR_ROLES.panel.cssVar})`,
-                        border: '1.5px solid var(--border-color)',
-                        borderRadius: "20px",
-                        boxShadow: outerShadow,
-                        padding: "24px 20px",
-                        flex: 1,
-                        minWidth: "240px",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        alignSelf: "flex-start"
-                    }}
-                >
-                    <p
-                        style={{
-                            margin: "0 0 16px 0",
-                            color: `var(${THEME_COLOR_ROLES.textSecondary.cssVar})`,
-                            fontWeight: "600",
-                            fontSize: "1rem",
-                            textAlign: "center"
-                        }}
-                    >
-                        TechCrunch News
-                    </p>
-
-                    {!newsData ? (
-                        <div style={{ color: `var(${THEME_COLOR_ROLES.textSecondary.cssVar})`, marginTop: "20px" }}>Loading news...</div>
-                    ) : (
-                        newsData.map((n, i) => (
-                            <div
-                                key={i}
-                                style={{
-                                    width: "100%",
-                                    padding: "8px 0",
-                                    borderBottom: i < 3 ? "1.5px solid var(--border-color)" : "none"
-                                }}
-                            >
-                                <a
-                                    href={n.link}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    style={{ textDecoration: "none", display: "block" }}
-                                    onMouseEnter={e => {
-                                        const t = e.currentTarget.querySelector('.news-title');
-                                        if (t) t.style.color = 'var(--accent-color)';
-                                    }}
-                                    onMouseLeave={e => {
-                                        const t = e.currentTarget.querySelector('.news-title');
-                                        if (t) t.style.color = `var(${THEME_COLOR_ROLES.ink.cssVar})`;
-                                    }}
-                                >
-                                    <div
-                                        className="news-title"
-                                        style={{
-                                            fontWeight: "700",
-                                            color: `var(${THEME_COLOR_ROLES.ink.cssVar})`,
-                                            fontSize: "0.85rem",
-                                            marginBottom: "2px",
-                                            display: "-webkit-box",
-                                            WebkitLineClamp: 2,
-                                            WebkitBoxOrient: "vertical",
-                                            overflow: "hidden",
-                                            transition: "color 0.2s ease"
-                                        }}
-                                    >
-                                        {n.title}
-                                    </div>
-                                    <div
-                                        style={{
-                                            fontSize: "0.75rem",
-                                            color: `var(${THEME_COLOR_ROLES.textSecondary.cssVar})`
-                                        }}
-                                    >
-                                        {new Date(n.pubDate).toLocaleDateString()}
-                                    </div>
-                                </a>
-                            </div>
-                        ))
-                    )}
-                </div>
-
-
+                <WorldBriefing />
 
                 {/* Calendar */}
                 {/* Calendar */}
@@ -751,7 +657,7 @@ export default function DesktopNeumorphicDashboard({ username }) {
                                     style={{
                                         fontWeight: "600",
                                         backgroundColor: isToday ? "var(--rust)" : "transparent",
-                                        color: isToday ? "#FFFFFF" : `var(${THEME_COLOR_ROLES.ink.cssVar})`,
+                                        color: isToday ? "var(--shelf-on-light-accent, #FFFFFF)" : `var(${THEME_COLOR_ROLES.ink.cssVar})`,
                                         borderRadius: "6px",
                                         padding: "4px 0",
                                         boxShadow: isToday ? '0 3px 8px rgba(0, 0, 0, 0.12)' : "none",
@@ -834,7 +740,7 @@ export default function DesktopNeumorphicDashboard({ username }) {
                                                 display: 'flex',
                                                 alignItems: 'center',
                                                 justifyContent: 'center',
-                                                color: '#FFF',
+                                                color: 'var(--shelf-on-light-accent, #FFF)',
                                                 transition: 'all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1)'
                                             }}>
                                                 {note.completed && <Check size={10} strokeWidth={3} />}
@@ -901,7 +807,7 @@ export default function DesktopNeumorphicDashboard({ username }) {
                                         height: '28px',
                                         borderRadius: '50%',
                                         backgroundColor: 'var(--rust)',
-                                        color: '#FFFFFF',
+                                        color: 'var(--shelf-on-light-accent, #FFFFFF)',
                                         border: 'none',
                                         display: 'flex',
                                         alignItems: 'center',

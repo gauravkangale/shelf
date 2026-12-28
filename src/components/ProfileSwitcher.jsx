@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AccountIdentity from './AccountIdentity';
 import { Trash2, LogOut, AlertTriangle, X, UserPlus } from 'lucide-react';
 
 export default function ProfileSwitcher({
@@ -49,23 +50,7 @@ export default function ProfileSwitcher({
     <div className="ps-popup" onClick={(e) => e.stopPropagation()}>
 
       {/* ── Active account header ─────────────────────────────── */}
-      <div className="ps-header">
-        <img
-          src={activeProfile.avatar || 'profile.png'}
-          className="ps-avatar"
-          alt={activeProfile.name}
-          onError={e => { e.target.src = 'profile.png'; }}
-        />
-        <div className="ps-header-info">
-          <div className="ps-name">
-            {activeProfile.name}
-            {activeProfile.username && (
-              <span className="ps-username"> @{activeProfile.username}</span>
-            )}
-          </div>
-          <div className="ps-email">{activeProfile.email}</div>
-        </div>
-      </div>
+      <div className="ps-header"><AccountIdentity profile={activeProfile}/></div>
 
       {/* ── Other accounts ───────────────────────────────────── */}
       {otherAccounts.length > 0 && (

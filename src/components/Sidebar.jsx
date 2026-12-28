@@ -30,6 +30,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
         <button
           className={`nav-item ${activeTab === 'home' ? 'active' : ''}`}
           onClick={() => setActiveTab('home')}
+          aria-current={activeTab === 'home' ? 'page' : undefined}
           aria-label="Home"
         >
           <Home size={20} />
@@ -37,6 +38,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
         <button
           className={`nav-item ${activeTab === 'library' ? 'active' : ''}`}
           onClick={() => setActiveTab('library')}
+          aria-current={activeTab === 'library' ? 'page' : undefined}
           aria-label="Direct Conversations"
         >
           <MessageSquare size={20} />
@@ -44,6 +46,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
         <button
           className={`nav-item ${activeTab === 'timer' ? 'active' : ''}`}
           onClick={() => setActiveTab('timer')}
+          aria-current={activeTab === 'timer' ? 'page' : undefined}
           aria-label="Read Timer"
         >
           <Clock size={20} />
@@ -51,6 +54,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
         <button
           className={`nav-item ${activeTab === 'bookmarks' ? 'active' : ''}`}
           onClick={() => setActiveTab('bookmarks')}
+          aria-current={activeTab === 'bookmarks' ? 'page' : undefined}
           aria-label="Bookmarks"
         >
           <Bookmark size={20} />
@@ -58,6 +62,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
         <button
           className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
+          aria-current={activeTab === 'settings' ? 'page' : undefined}
           aria-label="Settings"
         >
           <IdCard size={20} />
@@ -68,6 +73,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
         <button
           className={`nav-item ${activeTab === 'more' ? 'active' : ''}`}
           onClick={() => setActiveTab('more')}
+          aria-current={activeTab === 'more' ? 'page' : undefined}
           aria-label="more"
         >
           <Settings size={20} />

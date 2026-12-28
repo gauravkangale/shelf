@@ -647,7 +647,7 @@ export default function FriendsList() {
                           background: replyingChatId === chat.id ? 'var(--brass)' : 'transparent',
                           border: '1.5px solid var(--accent-color)', cursor: 'pointer',
                           padding: '4px 10px', borderRadius: '12px', fontSize: '11px',
-                          fontWeight: '700', color: replyingChatId === chat.id ? '#fff' : 'var(--accent-color)',
+                          fontWeight: '700', color: replyingChatId === chat.id ? 'var(--shelf-on-light-accent, #fff)' : 'var(--accent-color)',
                           transition: 'all 0.2s'
                         }}
                       >

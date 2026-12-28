@@ -1,12 +1,30 @@
 import React, { useState, useEffect } from 'react';
-  // eslint-disable-next-line no-unused-vars
-import { LogOut, Shield, Palette, Bell, Lock, Trash2, ChevronRight, Settings as SettingsIcon, Pipette } from 'lucide-react';
-import { THEME_LIST, THEME_COLOR_ROLES, applyTheme, DEFAULT_THEME_KEY, getSavedThemeOverrides } from '../utils/themePresets';
+import { Shield, Palette, Bell, Lock, UserRound, Copy, Check, Info, ChevronDown, ChevronRight, Camera, AtSign } from 'lucide-react';
+import { applyTheme, DEFAULT_THEME_KEY, getSavedThemeOverrides } from '../utils/themePresets';
+import ThemeAppearance from './ThemeAppearance';
+import AccountIdentity from './AccountIdentity';
+import './SettingsControls.css';
 import { useIsMobile } from '../hooks/useIsMobile';
 
-export default function SettingsPage({ activeProfile, updateActiveProfile }) {
+const notificationDefaults = { enabled: true, sound: true, desktop: true };
+const privacyDefaults = { profilePublic: true, allowFriendRequests: true };
+
+function PanelHeading({ title, description }) {
+  return <header className="shelf-settings-heading"><h2>{title}</h2><p>{description}</p></header>;
+}
+function SettingRow({ title, description, checked, onChange, disabled }) {
+  return <div className="shelf-setting-row"><div className="shelf-setting-copy"><strong>{title}</strong><small>{description}</small></div><button type="button" className="shelf-setting-toggle" role="switch" aria-label={title} aria-checked={!!checked} disabled={disabled} onClick={()=>onChange(!checked)}><span/></button></div>;
+}
+function SettingsGroup({ title, description, children }) {
+  return <section className="shelf-settings-group"><div className="shelf-settings-group-label"><h3>{title}</h3>{description&&<p>{description}</p>}</div><div className="shelf-settings-group-body">{children}</div></section>;
+}
+
+export default function SettingsPage({ activeProfile, updateActiveProfile, onLogout }) {
   const isLoggedIn = !!localStorage.getItem('shelf_auth_token');
-  const [settingSection, setSettingSection] = useState(isLoggedIn ? 'profile' : 'appearance');
+  const [settingSection, setSettingSection] = useState(()=>{
+    const section=window.location.hash.split('/')[1];
+    return isLoggedIn&&['profile','appearance','notifications','privacy','account'].includes(section)?section:isLoggedIn?'profile':'appearance';
+  });
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
 
@@ -14,7 +32,7 @@ export default function SettingsPage({ activeProfile, updateActiveProfile }) {
   const [name, setName] = useState(activeProfile?.name || '');
   const [username, setUsername] = useState((activeProfile?.username || '').replace(/\s/g, ''));
   const [email, setEmail] = useState(activeProfile?.email || '');
-  const [avatar, setAvatar] = useState(activeProfile?.avatar || '');
+  const [avatar, setAvatar] = useState(activeProfile?.avatar || activeProfile?.avatar_url || '');
   const [phone, setPhone] = useState(activeProfile?.phone || '');
   const [bio, setBio] = useState(activeProfile?.bio || '');
 
@@ -23,19 +41,43 @@ export default function SettingsPage({ activeProfile, updateActiveProfile }) {
   const [themeKey, setThemeKey] = useState(localStorage.getItem('shelf_theme_key') || DEFAULT_THEME_KEY);
   const [textTone, setTextTone] = useState(localStorage.getItem('shelf_text_tone') || 'standard');
   const [themeOverrides, setThemeOverrides] = useState(() => getSavedThemeOverrides());
-  const [notifications, setNotifications] = useState(JSON.parse(localStorage.getItem('shelf_notifications') || '{"enabled": true, "sound": true, "desktop": true}'));
-  const [privacy, setPrivacy] = useState(JSON.parse(localStorage.getItem('shelf_privacy') || '{"profilePublic": true, "allowFriendRequests": true}'));
+  const [notifications, setNotifications] = useState(notificationDefaults);
+  const [privacy, setPrivacy] = useState(privacyDefaults);
+  const [preferenceStatus, setPreferenceStatus] = useState('loading');
+  const [preferenceSaving, setPreferenceSaving] = useState(false);
+  const [preferenceReload, setPreferenceReload] = useState(0);
+  const [copiedId, setCopiedId] = useState(false);
+  const [showLogout, setShowLogout] = useState(false);
+  useEffect(()=>{
+    const token=localStorage.getItem('shelf_auth_token');
+    if (!token) return;
+    const controller=new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPreferenceStatus('loading');
+    fetch(`${import.meta.env.VITE_API_BASE_URL}/api/preferences`,{headers:{Authorization:`Bearer ${token}`},signal:controller.signal})
+      .then(response=>{if(!response.ok) throw new Error('Unable to load preferences');return response.json();})
+      .then(data=>{
+        if(controller.signal.aborted || localStorage.getItem('shelf_auth_token')!==token)return;
+        const nextNotifications={...notificationDefaults,...data.preferences?.notifications};
+        const nextPrivacy={...privacyDefaults,...data.preferences?.privacy};
+        setNotifications(nextNotifications);setPrivacy(nextPrivacy);
+        localStorage.setItem('shelf_notifications',JSON.stringify(nextNotifications));
+        localStorage.setItem('shelf_privacy',JSON.stringify(nextPrivacy));
+        setPreferenceStatus('ready');
+      }).catch(()=>{if(!controller.signal.aborted)setPreferenceStatus('error');});
+    return ()=>controller.abort();
+  },[activeProfile?.id,preferenceReload]);
 
   const fileInputRef = React.useRef(null);
-  const [isHoveredAvatar, setIsHoveredAvatar] = useState(false);
-  const [activeColorPickerKey, setActiveColorPickerKey] = useState(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
   // eslint-disable-next-line react-hooks/set-state-in-effect
     setName(activeProfile?.name || '');
     setUsername((activeProfile?.username || '').replace(/\s/g, ''));
     setEmail(activeProfile?.email || '');
-    setAvatar(activeProfile?.avatar || '');
+    setAvatar(activeProfile?.avatar || activeProfile?.avatar_url || '');
+    setAvatarFailed(false);
     setPhone(activeProfile?.phone || '');
     setBio(activeProfile?.bio || '');
   }, [activeProfile]);
@@ -86,6 +128,8 @@ export default function SettingsPage({ activeProfile, updateActiveProfile }) {
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) { setFeedback('error: Choose an image smaller than 10 MB.'); e.target.value=''; return; }
+      setAvatarFailed(false);
       const reader = new FileReader();
       reader.onload = (event) => {
         const rawBase64 = event.target.result;
@@ -148,40 +192,27 @@ export default function SettingsPage({ activeProfile, updateActiveProfile }) {
     setLoading(false);
   };
 
-  const syncPreferencesToBackend = async (newPrivacy, newNotifications) => {
-    const token = localStorage.getItem('shelf_auth_token');
-    if (!token) return;
+  const savePreference = async (section, key, value) => {
+    const token=localStorage.getItem('shelf_auth_token');
+    if (!token || preferenceSaving || preferenceStatus !== 'ready') return;
+    const current=section==='privacy'?privacy:notifications;
+    const next={...current,[key]:value};
+    setPreferenceSaving(true);setFeedback('');
     try {
-      await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/users/profile`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({
-          name, username, email, avatar_url: avatar, phone, bio,
-          preferences: { privacy: newPrivacy, notifications: newNotifications }
-        })
+      const response=await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/preferences`,{
+        method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},
+        body:JSON.stringify({preferences:{[section]:next}})
       });
-    } catch (e) { console.error(e); }
+      if(!response.ok)throw new Error('Unable to save changes');
+      if(localStorage.getItem('shelf_auth_token')!==token)return;
+      if(section==='privacy')setPrivacy(next);else setNotifications(next);
+      localStorage.setItem(`shelf_${section}`,JSON.stringify(next));
+      setFeedback('success: Preferences saved');
+      setTimeout(()=>setFeedback(''),2600);
+    }catch{setFeedback('error: Changes not saved. Try again.');}
+    finally{setPreferenceSaving(false);}
   };
-
-  const handleNotificationChange = (key, value) => {
-    const updated = { ...notifications, [key]: value };
-    setNotifications(updated);
-    localStorage.setItem('shelf_notifications', JSON.stringify(updated));
-    syncPreferencesToBackend(privacy, updated);
-    const keyName = key === 'enabled' ? 'Notifications' : key === 'sound' ? 'Sound' : 'Desktop Alerts';
-    setFeedback(`success: ${keyName} ${value ? 'enabled' : 'disabled'}`);
-    setTimeout(() => setFeedback(''), 3000);
-  };
-
-  const handlePrivacyChange = (key, value) => {
-    const updated = { ...privacy, [key]: value };
-    setPrivacy(updated);
-    localStorage.setItem('shelf_privacy', JSON.stringify(updated));
-    syncPreferencesToBackend(updated, notifications);
-    const keyName = key === 'profilePublic' ? 'Profile Visibility' : 'Friend Requests';
-    setFeedback(`success: ${keyName} ${value ? 'enabled' : 'disabled'}`);
-    setTimeout(() => setFeedback(''), 3000);
-  };
+  const preferenceNotice = () => preferenceStatus === 'ready' ? <span className="shelf-settings-sync" role="status">{preferenceSaving?'Saving…':'Changes save automatically'}</span> : <div className="shelf-settings-note" role="status"><Info size={17}/>{preferenceStatus==='loading'?'Loading your preferences…':<>Could not load preferences. <button type="button" onClick={()=>setPreferenceReload(n=>n+1)}>Retry</button></>}</div>;
 
   const updateThemeOverride = (key, value) => {
     setThemeOverrides(prev => ({ ...prev, [key]: value }));
@@ -190,556 +221,97 @@ export default function SettingsPage({ activeProfile, updateActiveProfile }) {
   const resetThemeOverrides = () => {
     setThemeOverrides({});
     localStorage.removeItem('shelf_theme_overrides');
-    setFeedback('success: Custom colors reset');
-    setTimeout(() => setFeedback(''), 3000);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('shelf_auth_token');
-    localStorage.removeItem('shelf_current_user');
-    setFeedback('success: Logged out');
-    setTimeout(() => {
-      window.location.reload();
-    }, 1000);
+  const handleLogout = () => { setShowLogout(false); onLogout?.(); };
+  const copyAccountId = async () => {
+    try { await navigator.clipboard.writeText(activeProfile.id); setCopiedId(true); setTimeout(()=>setCopiedId(false),1800); }
+    catch { setFeedback('error: Clipboard unavailable'); }
   };
 
+  const profileDirty = name !== (activeProfile?.name || '') || username !== (activeProfile?.username || '').replace(/\s/g,'') || bio !== (activeProfile?.bio || '') || avatar !== (activeProfile?.avatar || activeProfile?.avatar_url || '');
+  const resetProfile = () => { setName(activeProfile?.name||'');setUsername((activeProfile?.username||'').replace(/\s/g,''));setBio(activeProfile?.bio||'');setAvatar(activeProfile?.avatar||activeProfile?.avatar_url||'');setAvatarFailed(false);setFeedback(''); };
   const renderProfileSection = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
-      <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Profile Information</h2>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '40px', alignItems: 'flex-start' }}>
-        {/* Left Column: Basic Info */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start' }}>
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              onMouseEnter={() => setIsHoveredAvatar(true)}
-              onMouseLeave={() => setIsHoveredAvatar(false)}
-              style={{
-                width: '100px', height: '100px', borderRadius: '50%',
-                background: avatar ? 'transparent' : 'var(--option-bg)',
-                border: '2px solid var(--border-color)', cursor: 'pointer',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                overflow: 'hidden', flexShrink: 0, position: 'relative'
-              }}
-            >
-              <img src={avatar || '/profile.jpeg'} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              <div style={{
-                position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: '#fff', fontSize: '12px', fontWeight: 700,
-                opacity: isHoveredAvatar ? 1 : 0, transition: 'opacity 0.2s'
-              }}>
-                Upload
-              </div>
-            </div>
-            <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" style={{ display: 'none' }} />
-            
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase' }}>Full Name</label>
-                <input type="text" value={name} onChange={e => setName(e.target.value)} style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase' }}>Email Address</label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box' }} />
-              </div>
-            </div>
+    <section className="shelf-settings-panel">
+      <PanelHeading title="Profile" description="Manage how you appear to other readers."/>
+      <form onSubmit={handleProfileUpdate} className="shelf-profile-form">
+        <SettingsGroup title="Profile photo" description="A picture readers can recognize.">
+          <div className="shelf-profile-photo-row">
+            <span className="shelf-profile-photo">{avatar&&!avatarFailed?<img key={avatar} src={avatar} alt="Profile photo" referrerPolicy="no-referrer" onError={()=>setAvatarFailed(true)}/>:<span aria-label="Profile initials">{(name||'Shelf').trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')}</span>}</span>
+            <div className="shelf-photo-actions"><button type="button" className="shelf-settings-button" onClick={()=>fileInputRef.current?.click()}><Camera size={15}/> Change photo</button><small>Image up to 10 MB</small></div>
+            <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" hidden/>
           </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase' }}>Username</label>
-            <input type="text" value={username} onChange={e => setUsername(e.target.value.replace(/\s/g, ''))} onKeyDown={e => { if (e.key === ' ') e.preventDefault(); }} style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box' }} />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase' }}>Bio</label>
-            <textarea value={bio} onChange={e => setBio(e.target.value)} maxLength={160} placeholder="Tell others about yourself (max 160 characters)" style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box', fontFamily: 'var(--font-sans)', resize: 'none', height: '80px' }} />
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>{bio.length}/160</div>
-          </div>
-
-          <button onClick={handleProfileUpdate} disabled={loading} style={{ padding: '12px 24px', background: 'var(--accent-color)', color: 'var(--button-text)', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer', fontSize: '14px', alignSelf: 'flex-start', marginTop: '4px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
-            {loading ? 'Saving...' : 'Save Profile'}
-          </button>
-        </div>
-      </div>
-    </div>
+        </SettingsGroup>
+        <SettingsGroup title="Personal information" description="Your name and public Shelf handle.">
+          <div className="shelf-form-grid"><label className="shelf-field">Full name<input type="text" value={name} required maxLength={200} autoComplete="name" onChange={e=>setName(e.target.value)}/></label>
+          <label className="shelf-field">Username<span className="shelf-prefixed-field"><AtSign size={15}/><input type="text" value={username} required minLength={3} maxLength={15} autoComplete="username" onChange={e=>setUsername(e.target.value.replace(/\s/g,''))}/></span></label>
+          <label className="shelf-field shelf-field-wide">Bio<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={160} placeholder="A little about you…" rows={3}/><span className="shelf-input-caption">{bio.length}/160</span></label></div>
+        </SettingsGroup>
+        <SettingsGroup title="Email address" description="Your verified sign-in email."><label className="shelf-field shelf-readonly-field"><span className="sr-only">Email address</span><span className="shelf-prefixed-field"><Lock size={15}/><input type="email" value={email} readOnly autoComplete="email"/></span><small>Email changes require verification.</small></label></SettingsGroup>
+        <div className="shelf-settings-footer"><span role="status">{profileDirty?'Unsaved changes':'All changes saved'}</span><div><button type="button" className="shelf-settings-button" onClick={resetProfile} disabled={!profileDirty||loading}>Discard</button><button type="submit" className="shelf-settings-primary" disabled={!profileDirty||loading}>{loading?'Saving…':'Save changes'}</button></div></div>
+      </form>
+    </section>
   );
 
   const renderAppearanceSection = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
-      <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Appearance</h2>
-
-      <div>
-        <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase' }}>
-          Color Theme
-        </label>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gridTemplateRows: 'repeat(3, auto)',
-            gap: '10px',
-          }}
-        >
-          {THEME_LIST.map(color => (
-            <button
-              key={color.key}
-              onClick={() => {
-                setThemeKey(color.key);
-                setThemeOverrides({});
-                localStorage.removeItem('shelf_theme_overrides');
-                setFeedback(`success: Theme changed to ${color.name}`);
-                setTimeout(() => setFeedback(''), 3000);
-              }}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '14px',
-                border: themeKey === color.key ? `2px solid ${color.accentColor}` : `1px solid ${color.borderColor}`,
-                borderRadius: '8px',
-                background: color.surface,
-                color: color.textPrimary,
-                cursor: 'pointer',
-                transition: 'all 0.2s'
-              }}
-            >
-              <div
-                style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '50%',
-                  background: color.background,
-                  border: `1px solid ${color.borderColor}`,
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.1)'
-                }}
-              />
-              <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: color.textPrimary }}>{color.name}</div>
-                <div style={{ fontSize: '10px', color: color.textSecondary, marginTop: '2px' }}>{color.description}</div>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase' }}>
-          Display Mode
-        </label>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          {['Light', 'Dark', 'Auto'].map(t => (
-            <button
-              key={t}
-              onClick={() => {
-                setThemeMode(t.toLowerCase());
-                setFeedback(`success: Display mode set to ${t}`);
-                setTimeout(() => setFeedback(''), 3000);
-              }}
-              style={{
-                flex: 1,
-                padding: '10px 16px',
-                border: themeMode === t.toLowerCase() ? `2px solid var(--accent-color)` : `1px solid var(--border-color)`,
-                borderRadius: '8px',
-                background: themeMode === t.toLowerCase() ? 'var(--option-bg)' : 'var(--surface-bg)',
-                color: 'var(--text-primary)',
-                cursor: 'pointer',
-                fontWeight: 700,
-                fontSize: '13px',
-                textTransform: 'capitalize',
-                transition: 'all 0.2s'
-              }}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div>
-        <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase' }}>
-          Text Tone
-        </label>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          {[
-            { key: 'standard', label: 'Standard' },
-            { key: 'soft', label: 'Soft' },
-            { key: 'strong', label: 'Strong' }
-          ].map(option => (
-            <button
-              key={option.key}
-              onClick={() => {
-                setTextTone(option.key);
-                setFeedback(`success: Text tone set to ${option.label}`);
-                setTimeout(() => setFeedback(''), 3000);
-              }}
-              style={{
-                flex: 1,
-                padding: '10px 16px',
-                border: textTone === option.key ? `2px solid var(--accent-color)` : `1px solid var(--border-color)`,
-                borderRadius: '8px',
-                background: textTone === option.key ? 'var(--option-bg)' : 'var(--surface-bg)',
-                color: 'var(--text-primary)',
-                cursor: 'pointer',
-                fontWeight: 700,
-                fontSize: '13px',
-                textTransform: 'capitalize',
-                transition: 'all 0.2s'
-              }}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '12px' }}>
-          <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
-            Fine Tune Colors
-          </label>
-          <button
-            type="button"
-            onClick={resetThemeOverrides}
-            style={{
-              padding: '7px 12px',
-              border: '1px solid var(--border-color)',
-              borderRadius: '8px',
-              background: 'var(--surface-bg)',
-              color: 'var(--text-primary)',
-              cursor: 'pointer',
-              fontSize: '12px',
-              fontWeight: 700
-            }}
-          >
-            Reset
-          </button>
-        </div>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gap: '10px',
-          maxHeight: '360px',
-          overflowY: 'auto',
-          paddingRight: '4px'
-        }}>
-          {Object.entries(THEME_COLOR_ROLES).map(([key, role]) => {
-            const preset = THEME_LIST.find(theme => theme.key === themeKey) || THEME_LIST[0];
-            const value = themeOverrides[key] || preset[key];
-            return (
-              <div
-                key={key}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '10px',
-                  padding: '10px 12px',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: '8px',
-                  background: 'var(--surface-bg)',
-                  color: 'var(--text-primary)',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  position: 'relative'
-                }}
-              >
-                <span style={{ userSelect: 'none' }}>{role.label}</span>
-
-                {/* Visual Swatch Color Selector Box */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setActiveColorPickerKey(activeColorPickerKey === key ? null : key);
-                  }}
-                  style={{
-                    width: '36px',
-                    height: '28px',
-                    border: '2px solid var(--surface-bg)',
-                    outline: '1.5px solid var(--border-color)',
-                    borderRadius: '6px',
-                    background: value,
-                    cursor: 'pointer',
-                    flexShrink: 0,
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.06)',
-                    padding: 0
-                  }}
-                  aria-label={`Configure color for ${role.label}`}
-                />
-
-                {/* Custom Color Picker Popover */}
-                {activeColorPickerKey === key && (
-                  <>
-                    {/* Fixed overlay to capture outside clicks and close popover */}
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveColorPickerKey(null);
-                      }}
-                      style={{
-                        position: 'fixed',
-                        inset: 0,
-                        zIndex: 99,
-                        background: 'transparent',
-                        cursor: 'default'
-                      }}
-                    />
-
-                    {/* Popover Panel */}
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      style={{
-                        position: 'absolute',
-                        top: '36px',
-                        right: '12px',
-                        width: '180px',
-                        background: 'var(--panel-bg, #ffffff)',
-                        border: '1.5px solid var(--border-color)',
-                        borderRadius: '12px',
-                        padding: '12px',
-                        boxShadow: 'var(--shadow-md, 0 8px 24px rgba(0,0,0,0.08))',
-                        zIndex: 100,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '10px',
-                        animation: 'fadeInScale 0.12s ease-out'
-                      }}
-                    >
-                      {/* Sub-label */}
-                      <div style={{ fontSize: '9px', textTransform: 'uppercase', color: 'var(--text-secondary)', letterSpacing: '0.05em', fontWeight: 700 }}>
-                        Preset Swatches
-                      </div>
-
-                      {/* Presets Swatches Grid */}
-                      <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(6, 1fr)',
-                        gap: '5px'
-                      }}>
-                        {[
-                          '#B33933', '#C74B68', '#2F6DB2', '#2D8F83', '#A56B2C', '#2E3A2E',
-                          '#1E2022', '#5F6267', '#FCFAF2', '#EDF5FE', '#DDF4EF', '#FFFFFF'
-                        ].map((swatchColor) => {
-                          const isSwatchSelected = value.toLowerCase() === swatchColor.toLowerCase();
-                          return (
-                            <button
-                              key={swatchColor}
-                              type="button"
-                              onClick={() => {
-                                updateThemeOverride(key, swatchColor);
-                              }}
-                              style={{
-                                width: '20px',
-                                height: '20px',
-                                borderRadius: '50%',
-                                background: swatchColor,
-                                border: isSwatchSelected ? '2px solid var(--text-primary)' : '1px solid rgba(0,0,0,0.15)',
-                                cursor: 'pointer',
-                                padding: 0,
-                                boxShadow: isSwatchSelected ? '0 0 0 2px var(--surface-bg)' : 'none',
-                                transform: isSwatchSelected ? 'scale(1.1)' : 'none',
-                                transition: 'all 0.1s'
-                              }}
-                              title={swatchColor}
-                            />
-                          );
-                        })}
-                      </div>
-
-                      {/* Divider */}
-                      <div style={{ height: '1px', background: 'var(--border-color)' }} />
-
-                      {/* Inputs row */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        {/* HEX input */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 700 }}>HEX</span>
-                          <input
-                            type="text"
-                            value={value}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val.startsWith('#') || val.length <= 7) {
-                                updateThemeOverride(key, val);
-                              }
-                            }}
-                            style={{
-                              flex: 1,
-                              padding: '4px 6px',
-                              border: '1px solid var(--border-color)',
-                              borderRadius: '5px',
-                              fontSize: '11px',
-                              fontFamily: 'monospace',
-                              background: 'var(--surface-bg)',
-                              color: 'var(--text-primary)',
-                              outline: 'none',
-                              textAlign: 'center'
-                            }}
-                          />
-                        </div>
-
-                        {/* Custom Button Triggering Native Color Picker */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            document.getElementById(`hidden-picker-${key}`)?.click();
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '4px',
-                            padding: '5px 8px',
-                            border: '1px solid var(--border-color)',
-                            borderRadius: '6px',
-                            background: 'var(--surface-bg)',
-                            color: 'var(--text-primary)',
-                            fontSize: '10px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            transition: 'background 0.2s'
-                          }}
-                          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--option-bg)'}
-                          onMouseLeave={(e) => e.currentTarget.style.background = 'var(--surface-bg)'}
-                        >
-                          <Pipette size={11} />
-                          <span>Advanced Picker</span>
-                        </button>
-
-                        {/* Hidden native input color picker */}
-                        <input
-                          id={`hidden-picker-${key}`}
-                          type="color"
-                          value={value.startsWith('#') && (value.length === 4 || value.length === 7) ? value : '#ffffff'}
-                          onChange={e => updateThemeOverride(key, e.target.value)}
-                          style={{
-                            position: 'absolute',
-                            width: 0,
-                            height: 0,
-                            opacity: 0,
-                            border: 'none',
-                            pointerEvents: 'none'
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    <ThemeAppearance themeMode={themeMode} themeKey={themeKey} textTone={textTone} themeOverrides={themeOverrides}
+      onMode={key => {
+        setThemeMode(key);
+      }}
+      onPalette={color => {
+        setThemeKey(color.key);
+        setThemeOverrides({});
+        localStorage.removeItem('shelf_theme_overrides');
+      }}
+      onTone={option => {
+        setTextTone(option.key);
+      }}
+      onColor={updateThemeOverride} onReset={resetThemeOverrides} onResetColor={key => {
+        setThemeOverrides(prev => { const next = { ...prev }; delete next[key]; return next; });
+      }}/>
   );
 
   const renderNotificationsSection = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Notifications</h2>
-
-      {[
-        { key: 'enabled', label: 'Enable Notifications', desc: 'Receive all notifications' },
-        { key: 'sound', label: 'Sound Effects', desc: 'Play sound for new notifications' },
-        { key: 'desktop', label: 'Desktop Notifications', desc: 'Show system notifications' }
-      ].map(item => (
-        <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-color)' }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-primary)' }}>{item.label}</div>
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>{item.desc}</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={notifications[item.key]}
-            onChange={e => handleNotificationChange(item.key, e.target.checked)}
-            style={{ width: '18px', height: '18px', cursor: 'pointer' }}
-          />
-        </div>
-      ))}
-    </div>
+    <section className="shelf-settings-panel">
+      <PanelHeading title="Notifications" description="Manage notifications and how they are delivered."/>
+      <SettingsGroup title="General" description="Control your notifications.">
+        <SettingRow title="Enable notifications" description="Receive updates and messages from Shelf." checked={notifications.enabled} disabled={preferenceSaving||preferenceStatus!=='ready'} onChange={value=>savePreference('notifications','enabled',value)}/>
+      </SettingsGroup>
+      <SettingsGroup title="Delivery" description="Choose how notifications reach you.">
+        <SettingRow title="Sound effects" description="Play a sound for new notifications." checked={notifications.sound} disabled={preferenceSaving||preferenceStatus!=='ready'||!notifications.enabled} onChange={value=>savePreference('notifications','sound',value)}/>
+        <SettingRow title="Desktop notifications" description="Show system alerts when your browser permits them." checked={notifications.desktop} disabled={preferenceSaving||preferenceStatus!=='ready'||!notifications.enabled} onChange={value=>savePreference('notifications','desktop',value)}/>
+      </SettingsGroup>
+      <div className="shelf-settings-footer">{preferenceNotice()}</div>
+    </section>
   );
-
   const renderPrivacySection = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Privacy & Security</h2>
-
-      {[
-        { key: 'profilePublic', label: 'Public Profile', desc: 'Allow others to see your profile' },
-        { key: 'allowFriendRequests', label: 'Friend Requests', desc: 'Allow users to send you friend requests' }
-      ].map(item => (
-        <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-color)' }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-primary)' }}>{item.label}</div>
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>{item.desc}</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={privacy[item.key]}
-            onChange={e => handlePrivacyChange(item.key, e.target.checked)}
-            style={{ width: '18px', height: '18px', cursor: 'pointer' }}
-          />
-        </div>
-      ))}
-
-      <div style={{ marginTop: '16px', padding: '12px 16px', background: 'var(--panel-bg)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>🔒 Your data is encrypted and never shared with third parties.</div>
-        <button style={{
-          padding: '8px 16px',
-          background: 'var(--accent-color)',
-          color: 'var(--button-text)',
-          border: 'none',
-          borderRadius: '6px',
-          cursor: 'pointer',
-          fontSize: '12px',
-          fontWeight: 700
-        }}>
-          View Privacy Policy
-        </button>
-      </div>
-    </div>
+    <section className="shelf-settings-panel">
+      <PanelHeading title="Privacy & Security" description="Manage your visibility and connections."/>
+      <SettingsGroup title="Visibility" description="Decide who can see your profile.">
+        <SettingRow title="Public profile" description="Allow other readers to discover and view your profile." checked={privacy.profilePublic} disabled={preferenceSaving||preferenceStatus!=='ready'} onChange={value=>savePreference('privacy','profilePublic',value)}/>
+      </SettingsGroup>
+      <SettingsGroup title="Connections" description="Control incoming requests.">
+        <SettingRow title="Friend requests" description="Allow other readers to send you connection requests." checked={privacy.allowFriendRequests} disabled={preferenceSaving||preferenceStatus!=='ready'} onChange={value=>savePreference('privacy','allowFriendRequests',value)}/>
+        <details className="shelf-privacy-details"><summary><span>About profile privacy</span><ChevronDown size={16}/></summary><p>Changing visibility or friend-request preferences does not delete existing conversations or connections.</p></details>
+      </SettingsGroup>
+      <div className="shelf-settings-footer">{preferenceNotice()}</div>
+    </section>
   );
-
   const renderAccountSection = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Account</h2>
-
-      <div style={{ padding: '16px', background: 'var(--panel-bg)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>Account ID</div>
-        <div style={{ fontFamily: 'monospace', fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
-          {activeProfile?.id ? `ID-${activeProfile.id.slice(0, 8).toUpperCase()}` : 'GUEST-001'}
-        </div>
-      </div>
-
-      <div style={{ padding: '16px', background: 'var(--panel-bg)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>Active Session</div>
-        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '12px' }}>
-          Logged in as {activeProfile?.name || 'Guest'}
-        </div>
-        <button
-          onClick={handleLogout}
-          style={{
-            padding: '8px 16px',
-            background: 'var(--danger-color)',
-            color: 'var(--button-text)',
-            border: 'none',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            fontSize: '12px',
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          <LogOut size={14} /> Logout
-        </button>
-      </div>
-    </div>
+    <section className="shelf-settings-panel">
+      <PanelHeading title="Account" description="Manage your Shelf account and current session."/>
+      <SettingsGroup title="Account details" description="The identity currently signed in.">
+        <div className="shelf-account-card"><AccountIdentity profile={activeProfile}/></div>
+        <div className="shelf-setting-row"><div className="shelf-setting-copy"><strong>Account ID</strong><code>{activeProfile?.id ? `ID-${activeProfile.id.slice(0,8).toUpperCase()}` : 'GUEST-001'}</code></div><button type="button" aria-label="Copy account ID" className="shelf-settings-button" onClick={copyAccountId} disabled={!activeProfile?.id}>{copiedId?<Check size={15}/>:<Copy size={15}/>} {copiedId?'Copied':'Copy ID'}</button></div>
+      </SettingsGroup>
+      <SettingsGroup title="Session" description="Manage access on this browser.">
+        <div className="shelf-setting-row"><div className="shelf-setting-copy"><strong>This browser</strong><small className="shelf-active-status"><span/>Signed in</small></div>{!showLogout?<button type="button" className="shelf-settings-button shelf-settings-danger" onClick={()=>setShowLogout(true)}>Sign out</button>:<div className="shelf-session-confirm"><button type="button" className="shelf-settings-button" onClick={()=>setShowLogout(false)}>Cancel</button><button type="button" className="shelf-settings-button shelf-settings-danger" onClick={handleLogout}>Confirm sign out</button></div>}</div>
+      </SettingsGroup>
+    </section>
   );
 
   const sections = [
-    { id: 'profile', label: 'Profile', icon: SettingsIcon, render: renderProfileSection },
+    { id: 'profile', label: 'Profile', icon: UserRound, render: renderProfileSection },
     { id: 'appearance', label: 'Appearance', icon: Palette, render: renderAppearanceSection },
     { id: 'notifications', label: 'Notifications', icon: Bell, render: renderNotificationsSection },
     { id: 'privacy', label: 'Privacy & Security', icon: Shield, render: renderPrivacySection },
@@ -748,100 +320,13 @@ export default function SettingsPage({ activeProfile, updateActiveProfile }) {
 
   const isMobile = useIsMobile();
 
-  return (
-    <div style={{
-      display: 'flex',
-      flexDirection: isMobile ? 'column' : 'row',
-      gap: isMobile ? '16px' : '24px',
-      padding: isMobile ? '16px' : '32px',
-      marginLeft: isMobile ? '0' : '80px',
-      minHeight: isMobile ? 'auto' : '100vh',
-      paddingBottom: isMobile ? '90px' : '32px',
-      background: 'var(--bg-color)',
-      boxSizing: 'border-box'
-    }}>
-      <style>{`
-        @keyframes fadeInScale {
-          from {
-            opacity: 0;
-            transform: scale(0.95) translateY(-5px);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1) translateY(0);
-          }
-        }
-      `}</style>
-      {/* Sidebar Navigation */}
-      <div style={{
-        width: isMobile ? '100%' : '220px',
-        flexShrink: 0,
-        display: 'flex',
-        flexDirection: isMobile ? 'row' : 'column',
-        gap: '8px',
-        overflowX: isMobile ? 'auto' : 'visible',
-        paddingBottom: isMobile ? '8px' : '0'
-      }}>
-        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '12px' }}>Settings</div>
-        {sections.map(section => {
-          const Icon = section.icon;
-          return (
-            <button
-              key={section.id}
-              onClick={() => setSettingSection(section.id)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '12px 16px',
-                border: 'none',
-                background: settingSection === section.id ? 'var(--panel-bg)' : 'transparent',
-                borderLeft: settingSection === section.id ? `3px solid var(--accent-color)` : 'none',
-                borderRadius: settingSection === section.id ? '0 8px 8px 0' : '8px',
-                cursor: 'pointer',
-                color: settingSection === section.id ? 'var(--accent-color)' : 'var(--text-secondary)',
-                fontWeight: settingSection === section.id ? 700 : 600,
-                fontSize: '14px',
-                transition: 'all 0.2s'
-              }}
-            >
-              <Icon size={18} />
-              {section.label}
-              {settingSection === section.id && <ChevronRight size={16} style={{ marginLeft: 'auto' }} />}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Main Content */}
-      <div style={{
-        flex: 1,
-        background: 'var(--panel-bg)',
-        border: '1px solid var(--border-color)',
-        borderRadius: '12px',
-        padding: isMobile ? '16px' : '32px',
-        maxWidth: isMobile ? '100%' : '1000px',
-        width: isMobile ? '100%' : '1000px'
-      }}>
-        {feedback && (
-          <div style={{
-            marginBottom: '20px',
-            padding: '12px 16px',
-            borderRadius: '8px',
-            fontSize: '13px',
-            fontWeight: 700,
-            background: feedback.startsWith('error') ? 'rgba(232, 93, 86, .08)' : 'rgba(179, 57, 51, .08)',
-            color: 'var(--accent-color)',
-            border: `1px solid var(--border-color)`,
-            textTransform: 'uppercase',
-            fontFamily: 'monospace'
-          }}>
-            {feedback}
-          </div>
-        )}
-
-        {sections.find(s => s.id === settingSection)?.render()}
-      </div>
-    </div>
-  );
+  const currentSection=sections.find(section=>section.id===settingSection);
+  return <div className={`shelf-settings-shell${settingSection==='appearance'?' shelf-settings-shell--appearance':''}${isMobile?' shelf-settings-shell--mobile':''}`}>
+      <aside className="shelf-settings-nav"><h2>Settings</h2><nav aria-label="Settings sections">{sections.map(section=>{const Icon=section.icon;return <button key={section.id} type="button" aria-current={settingSection===section.id?'page':undefined} onClick={()=>{setSettingSection(section.id);setFeedback('');}}><Icon size={17} strokeWidth={1.75}/><span>{section.label}</span></button>;})}</nav></aside>
+      <main className="shelf-settings-main">
+        {settingSection!=='appearance'&&<nav className="shelf-settings-breadcrumb" aria-label="Current setting"><span>Settings</span><ChevronRight size={13}/><span aria-current="page">{currentSection?.label}</span></nav>}
+        {feedback&&<div role="status" className={`shelf-settings-feedback ${feedback.startsWith('error')?'is-error':''}`}>{feedback.startsWith('error')?<Info size={16}/>:<Check size={16}/>} {feedback.replace(/^(success|error):\s*/,'')}</div>}
+        {currentSection?.render()}
+      </main>
+    </div>;
 }

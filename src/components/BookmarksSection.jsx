@@ -390,7 +390,7 @@ export default function BookmarksSection() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  background: selectedIds.length > 0 ? 'var(--rust)' : '#e4e3da',
+                  background: selectedIds.length > 0 ? 'var(--rust)' : 'var(--shelf-bookmark-disabled-bg, #e4e3da)',
                   color: selectedIds.length > 0 ? '#000000' : 'var(--brass)',
                   border: 'none',
                   borderRadius: '6px',
@@ -411,7 +411,7 @@ export default function BookmarksSection() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  background: '#f4f3eb',
+                  background: 'var(--shelf-bookmark-cancel-bg, #f4f3eb)',
                   color: 'var(--ink)',
                   border: '1px solid #c5bfb0',
                   borderRadius: '6px',
@@ -594,7 +594,6 @@ export default function BookmarksSection() {
                             </button>
                           )}
 
-                          <div className="book-cover-title" style={{ fontSize: '13px' }}>{item.title}</div>
                           <div className="book-cover-author" style={{ fontSize: '9px' }}>{item.author}</div>
                         </div>
                       </div>

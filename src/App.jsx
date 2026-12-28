@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
+import ShelfCursor from './components/ShelfCursor';
 import Homepage from './components/Homepage';
 import BookmarksSection from './components/BookmarksSection';
 import FriendsSection from './components/FriendsSection';
@@ -509,6 +510,7 @@ function ShelfApp() {
               email: currentUser.email || '',
               phone: currentUser.phone || '',
               avatar: currentUser.avatar || currentUser.avatar_url || '/profile.jpeg',
+              authProvider: currentUser.authProvider || '',
               bio: currentUser.bio || '',
               token: localStorage.getItem('shelf_auth_token') || '',
               active: true
@@ -593,6 +595,7 @@ function ShelfApp() {
           phone: activeProfile.phone || '',
           avatar_url: activeProfile.avatar || '/profile.jpeg',
           avatar: activeProfile.avatar || '/profile.jpeg',
+          authProvider: activeProfile.authProvider || '',
           bio: activeProfile.bio || ''
         }));
         if (activeProfile.token) {
@@ -728,6 +731,7 @@ function ShelfApp() {
         phone: newlyActive.phone,
         avatar_url: newlyActive.avatar,
         avatar: newlyActive.avatar,
+        authProvider: newlyActive.authProvider || '',
         bio: newlyActive.bio
       }));
       // Notify all components that the user context changed
@@ -799,6 +803,7 @@ function ShelfApp() {
         phone: next.phone,
         avatar_url: next.avatar,
         avatar: next.avatar,
+        authProvider: next.authProvider || '',
         bio: next.bio
       }));
       localStorage.setItem('profile_accounts', JSON.stringify(updated));
@@ -915,6 +920,7 @@ function ShelfApp() {
         phone: userData.phone || '',
         avatar_url: userData.avatar_url || userData.avatar || '/profile.jpeg',
         avatar: userData.avatar || userData.avatar_url || '/profile.jpeg',
+        authProvider: userData.authProvider || '',
         bio: userData.bio || '',
       }));
 
@@ -935,6 +941,7 @@ function ShelfApp() {
                 email: userData.email || acc.email || '',
                 phone: userData.phone || acc.phone || '',
                 avatar: userData.avatar || userData.avatar_url || acc.avatar || '/profile.jpeg',
+                authProvider: userData.authProvider || '',
                 bio: userData.bio || acc.bio || '',
                 token: userData.token || acc.token,
                 id: userData.id || acc.id, // Ensure real UUID overwrites timestamp id
@@ -951,6 +958,7 @@ function ShelfApp() {
             email: userData.email || '',
             phone: userData.phone || '',
             avatar: userData.avatar || userData.avatar_url || '',
+            authProvider: userData.authProvider || '',
             bio: userData.bio || '',
             token: userData.token || '',
             active: true
@@ -1215,6 +1223,7 @@ function ShelfApp() {
       case 'more':
         return (
           <SettingsPage
+            onLogout={handleCompleteLogout}
             activeProfile={activeProfile}
             updateActiveProfile={updateActiveProfile}
           />
@@ -1226,6 +1235,7 @@ function ShelfApp() {
 
   return (
     <div className="app-container">
+      <ShelfCursor />
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
       {renderContent()}
       
