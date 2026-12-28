@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shelf — Sign in to your library</title>
+  <meta name="robots" content="noindex, follow">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -1431,6 +1432,7 @@
         email: data.user.email,
         username: data.user.username,
         avatar: data.user.avatar_url || '',
+        authProvider: 'google',
         token: data.token
       };
       if (!authResult.username) {

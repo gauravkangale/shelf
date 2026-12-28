@@ -153,7 +153,7 @@ export default function UserProfilePage({ targetUsername }) {
           <p style={{ color: 'var(--brass)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.5 }}>
             {error === 'User not found' ? `The user "${targetUsername}" does not exist in our library files.` : 'Failed to retrieve public borrower record.'}
           </p>
-          <button onClick={() => window.location.href = '/'} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', background: 'var(--rust)', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}>
+          <button onClick={() => window.location.href = '/'} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', background: 'var(--rust)', color: 'var(--shelf-on-light-accent, #fff)', border: 'none', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}>
             <ArrowLeft size={16} /> Return Home
           </button>
         </div>
@@ -335,7 +335,7 @@ export default function UserProfilePage({ targetUsername }) {
                 onClick={() => { window.location.href = `/login.html?redirect=/u/${profile.username}`; }}
                 style={{
                   background: 'var(--rust)',
-                  color: '#fff',
+                  color: 'var(--shelf-on-light-accent, #fff)',
                   border: 'none',
                   padding: '10px 18px',
                   borderRadius: '6px',
@@ -424,7 +424,7 @@ export default function UserProfilePage({ targetUsername }) {
                 disabled={actionLoading}
                 style={{
                   background: 'var(--rust)',
-                  color: '#fff',
+                  color: 'var(--shelf-on-light-accent, #fff)',
                   border: 'none',
                   padding: '10px 18px',
                   borderRadius: '6px',

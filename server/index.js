@@ -7,7 +7,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { deliverOtpEmail, generateOtp, requireJwtSecret } = require('./authSecurity.cjs');
-const { normalizeEmail, validPassword, validOtp, validUsername, temporaryUsername, otpDigest, createAuthLimiter, validateBook, validNote, atomicJson, createUserStorage, uuid } = require('./securityGuards.cjs');
+const { normalizeEmail, validPassword, validOtp, validUsername, temporaryUsername, otpDigest, createAuthLimiter, createRequestLimiter, validateBook, validNote, atomicJson, createUserStorage, uuid } = require('./securityGuards.cjs');
 // Validate before initializing storage, network clients, or routes.
 const JWT_SECRET = requireJwtSecret(process.env.JWT_SECRET);
 const { OAuth2Client } = require('google-auth-library');
@@ -884,17 +884,27 @@ app.use(cors({
   },
   credentials: true
 }));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.disable('x-powered-by');
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
+const ipKey = req => req.ip || req.socket?.remoteAddress || 'unknown';
+const ingressLimit = createRequestLimiter({ limit: 1200, windowMs: 60000, keyOf: ipKey });
+const publicLimit = createRequestLimiter({ limit: 120, windowMs: 60000, keyOf: ipKey });
+const readLimit = createRequestLimiter({ limit: 360, windowMs: 60000, keyOf: req => req.user?.sub });
+const writeLimit = createRequestLimiter({ limit: 100, windowMs: 60000, keyOf: req => req.user?.sub });
+app.use('/api', (req, res, next) => req.path === '/health' && req.method === 'GET' ? next() : ingressLimit(req, res, next));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true, parameterLimit: 1000 }));
 const sendLimit = createAuthLimiter({ accountLimit: 5, ipLimit: 100, windowMs: 15 * 60 * 1000 });
 const verifyLimit = createAuthLimiter({ accountLimit: 10, ipLimit: 150, windowMs: 10 * 60 * 1000 });
 const passwordLimit = createAuthLimiter({ accountLimit: 10, ipLimit: 150, windowMs: 15 * 60 * 1000 });
+app.get('/api/world-briefing/:topic', publicLimit, require('./worldBriefing.cjs').createWorldBriefingHandler());
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function signToken(user) {
@@ -922,7 +932,7 @@ async function verifyToken(req, res, next) {
     const token = auth.slice(7).trim();
     req.user = await authenticateToken(token);
     req.authTokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    next();
+    return (req.method === 'GET' || req.method === 'HEAD' ? readLimit : writeLimit)(req, res, next);
   } catch {
     res.status(401).json({ error: 'Token expired or invalid. Please log in again.' });
   }
@@ -2348,7 +2358,7 @@ app.post('/api/friends/respond', verifyToken, async (req, res) => {
 });
 
 // ── GET /api/users/activity ───────────────────────────────────────────────────
-app.get('/api/users/activity', async (req, res) => {
+app.get('/api/users/activity', publicLimit, async (req, res) => {
   try {
     let activeUsers = [];
 
@@ -3471,11 +3481,12 @@ app.delete('/api/notifications/:id', verifyToken, async (req, res) => {
 app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'Shelf Auth API', storage: isInMemory ? 'local' : 'database', ...(process.env.RENDER_GIT_COMMIT ? { revision: process.env.RENDER_GIT_COMMIT } : {}) }));
 
 // ── GET /api/suggest ──────────────────────────────────────────────────────────
-app.get('/api/suggest', async (req, res) => {
+app.get('/api/suggest', publicLimit, async (req, res) => {
   try {
     const query = req.query.q;
-    if (!query) return res.json([query, []]);
-    const response = await fetch(`http://suggestqueries.google.com/complete/search?client=chrome&q=${encodeURIComponent(query)}`);
+    if (query == null || query === '') return res.json(['', []]);
+    if (typeof query !== 'string' || query.length > 200) return res.status(400).json({ error: 'Invalid search query' });
+    const response = await fetch(`https://suggestqueries.google.com/complete/search?client=chrome&q=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(5000), redirect: 'error' });
     if (!response.ok) throw new Error('Suggest API failed');
     const data = await response.json();
     res.json(data);
@@ -3513,7 +3524,7 @@ app.delete('/api/friends/remove', verifyToken, async (req, res) => {
 });
 
 // ── GET /api/users/profile/:username ──────────────────────────────────────────
-app.get('/api/users/profile/:username', async (req, res) => {
+app.get('/api/users/profile/:username', publicLimit, async (req, res) => {
   try {
     const username = req.params.username.trim().toLowerCase();
     const lookupById = uuid.test(username);
@@ -3630,6 +3641,12 @@ app.delete('/api/users/account', verifyToken, async (req, res) => {
   }
 });
 // ─── Serve Static Frontend (For Production Deployment) ──────────
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status === 413 ? 413 : err.status === 400 ? 400 : err.message?.startsWith('CORS:') ? 403 : 500;
+  res.status(status).json({ error: status === 413 ? 'Request too large' : status === 400 ? 'Invalid request' : status === 403 ? 'Origin not allowed' : 'Request failed' });
+});
+
 const distPath = path.join(__dirname, '../dist');
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath));
@@ -3642,6 +3659,8 @@ initDb().then(() => {
   const server = app.listen(Number(PORT), process.env.SHELF_BIND_HOST || '0.0.0.0', () => {
     console.log(`Shelf Auth API listening on port ${server.address().port}`);
   });
+  server.headersTimeout = 15000;
+  server.requestTimeout = 60000;
 }).catch(() => {
   console.error('Database initialization failed; refusing to start.');
   process.exitCode = 1;

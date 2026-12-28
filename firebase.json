@@ -12,6 +12,50 @@
         "source": "**",
         "destination": "/index.html"
       }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client 'sha256-1tphHziDYuw7Umq8tb7hRt59RlQDEIo4pGoticH+W2M=' 'sha256-CW64VIIY6J8cIBxwXwtBzAbmDLcavPyLRNkGUelAJ+g=' 'unsafe-hashes' 'sha256-2BNrORl/qHVqui0DPNnaozWISUNiPEiOIW2YK+Ox+ew=' 'sha256-D4DLBapIt89NMGz96zlu5DLv1QRgIS+SjJ+qzrEopEM=' 'sha256-H89AobRpQgjFtieZsWz3Ds5pJFI01MFr7Yz8H6dtZ9Q=' 'sha256-KGfvCqm8UfQRc4g5/Qry5bTwxnmdR4mwGyNy0mu4Fjo=' 'sha256-LabKsBFOy+9Gm5EsyZpVQ9bOH+pzYMAT+gZ6uiHFix0=' 'sha256-NdW8mNIL6zKHltrFiyfQZNKZ/Jh4z1vYpevFzD8qwYs=' 'sha256-Nqwn8Um5OHcFpxY/CFwjIcwtlYkCnFP8w1KCKNSkvCs=' 'sha256-r28JV2+S9vGqqsiBnKGHxtNaYnM2t5VM3KrUZHRGC0M=' 'sha256-rihrOa09Hy6WtQ0m8QOaPeWCXNaL8/GK5IxPtH0XLcY=' 'sha256-sNelWG8vKhmOd51I0hjfHteUoMIJ5HmywNY8V/zJkS8=' 'sha256-ti31+H075DBZM75ZFlkkbjvfkiVQI0jBPEESs82eB34=' 'sha256-to3wUrj11fJnmhRxtbRQ64n11s4ogkJTsKZ+1PphuFg=' 'sha256-y/SmZumaxCgQ5V6nnlGMQNP57UBpM8Wj/eusisY27ug=' 'sha256-yG0bKjif7hZSt+Idjx/BJ0cubN8Kj/VjNTpAsVS9na4='; script-src-attr 'unsafe-hashes' 'sha256-2BNrORl/qHVqui0DPNnaozWISUNiPEiOIW2YK+Ox+ew=' 'sha256-D4DLBapIt89NMGz96zlu5DLv1QRgIS+SjJ+qzrEopEM=' 'sha256-H89AobRpQgjFtieZsWz3Ds5pJFI01MFr7Yz8H6dtZ9Q=' 'sha256-KGfvCqm8UfQRc4g5/Qry5bTwxnmdR4mwGyNy0mu4Fjo=' 'sha256-LabKsBFOy+9Gm5EsyZpVQ9bOH+pzYMAT+gZ6uiHFix0=' 'sha256-NdW8mNIL6zKHltrFiyfQZNKZ/Jh4z1vYpevFzD8qwYs=' 'sha256-Nqwn8Um5OHcFpxY/CFwjIcwtlYkCnFP8w1KCKNSkvCs=' 'sha256-r28JV2+S9vGqqsiBnKGHxtNaYnM2t5VM3KrUZHRGC0M=' 'sha256-rihrOa09Hy6WtQ0m8QOaPeWCXNaL8/GK5IxPtH0XLcY=' 'sha256-sNelWG8vKhmOd51I0hjfHteUoMIJ5HmywNY8V/zJkS8=' 'sha256-ti31+H075DBZM75ZFlkkbjvfkiVQI0jBPEESs82eB34=' 'sha256-to3wUrj11fJnmhRxtbRQ64n11s4ogkJTsKZ+1PphuFg=' 'sha256-y/SmZumaxCgQ5V6nnlGMQNP57UBpM8Wj/eusisY27ug=' 'sha256-yG0bKjif7hZSt+Idjx/BJ0cubN8Kj/VjNTpAsVS9na4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://shelf-backend-ks11.onrender.com https://accounts.google.com/gsi/ https://accounts.google.com/o/fedcm/ https://api.rss2json.com https://api.openweathermap.org https://api.coingecko.com; frame-src https://accounts.google.com/gsi/ https://assets.pinterest.com; media-src 'self' https: blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com"
+          },
+          {
+            "key": "Strict-Transport-Security",
+            "value": "max-age=31536000"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "DENY"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "camera=(), microphone=(), geolocation=()"
+          },
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
+      {
+        "source": "/u/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          }
+        ]
+      }
     ]
   }
 }

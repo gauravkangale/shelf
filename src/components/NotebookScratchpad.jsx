@@ -12,6 +12,7 @@ import {
 import { uGet, uSet, userKey } from '../utils/userKey';
 import { getScratchpadContent, setScratchpadContent } from '../utils/scratchpadStore';
 import { useAlert } from '../context/useAlert';
+import { sanitizeNotebookHtml } from '../utils/notebookSanitizer';
 
 // Allocate identities only when the toolbar action is invoked. Independent
 // insertions must not share an ID even when they happen in the same millisecond.
@@ -145,10 +146,11 @@ const getCleanHTML = (element) => {
     // Canonicalize both selected and unselected nodes, so switching image
     // targets does not replace the live editor with equivalent markup.
     clone.querySelectorAll('[class=""]').forEach(node => node.removeAttribute('class'));
-    return clone.innerHTML;
+    return sanitizeNotebookHtml(clone.innerHTML);
 };
 
 const editorMatchesContent = (editor, html) => {
+    html = sanitizeNotebookHtml(html);
     const live = getCleanHTML(editor);
     if (live === html) return true;
     // Older saved documents may contain empty class attributes. Parse them
@@ -159,6 +161,21 @@ const editorMatchesContent = (editor, html) => {
     return live === template.innerHTML;
 };
 
+
+const parseSharedNotebook = (json) => {
+    const decoded = JSON.parse(json);
+    if (!Array.isArray(decoded?.pages) || !decoded.pages.length || decoded.pages.length > 100 ||
+        decoded.pages.some(page => !page || typeof page.content !== 'string' || page.content.length > 5000000 || typeof page.title !== 'string' || typeof page.id !== 'string')) return null;
+    const style = {};
+    for (const [key, value] of Object.entries(decoded.style || {})) {
+        if (typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 10000 ||
+            typeof value === 'string' && value.length <= 180 && !/[<>"\\]|url\s*\(/i.test(value)) style[key] = value;
+    }
+    for (const key of ['paperStyle', 'fontFamily', 'paperColor', 'lineStyle', 'marginStyle', 'marginColor']) {
+        if (typeof style[key] !== 'string') delete style[key];
+    }
+    return { pages: decoded.pages.map(page => ({ id: page.id, title: page.title.slice(0, 200), content: sanitizeNotebookHtml(page.content) })), style };
+};
 
 export default function NotebookScratchpad() {
     const getScrapbookFromUrl = () => {
@@ -185,6 +202,7 @@ export default function NotebookScratchpad() {
         try {
             const dataStr = getScrapbookFromUrl();
             if (dataStr) {
+                if (dataStr.length > 8000000) throw new Error('Shared notebook exceeds size limit');
                 const base64UrlSafe = dataStr.replace(/-/g, '+').replace(/_/g, '/');
                 const binary = atob(base64UrlSafe);
                 const bytes = new Uint8Array(binary.length);
@@ -192,7 +210,7 @@ export default function NotebookScratchpad() {
                     bytes[i] = binary.charCodeAt(i);
                 }
                 const jsonStr = new TextDecoder().decode(bytes);
-                const decoded = JSON.parse(jsonStr);
+                const decoded = parseSharedNotebook(jsonStr);
                 if (decoded && decoded.pages) {
                     return decoded.pages;
                 }
@@ -223,6 +241,7 @@ export default function NotebookScratchpad() {
         try {
             const dataStr = getScrapbookFromUrl();
             if (dataStr) {
+                if (dataStr.length > 8000000) throw new Error('Shared notebook exceeds size limit');
                 const base64UrlSafe = dataStr.replace(/-/g, '+').replace(/_/g, '/');
                 const binary = atob(base64UrlSafe);
                 const bytes = new Uint8Array(binary.length);
@@ -230,7 +249,7 @@ export default function NotebookScratchpad() {
                     bytes[i] = binary.charCodeAt(i);
                 }
                 const jsonStr = new TextDecoder().decode(bytes);
-                const decoded = JSON.parse(jsonStr);
+                const decoded = parseSharedNotebook(jsonStr);
                 if (decoded && decoded.pages && decoded.pages[0]) {
                     return decoded.pages[0].content;
                 }
@@ -511,7 +530,7 @@ export default function NotebookScratchpad() {
             `font-family: ${fontFamily}`,
         ].join('; ');
 
-        sticky.innerHTML = `<span class="sticky-note-tape" style="background-color: ${theme.shadow};"></span><button class="sticky-delete-btn scratchpad-print-hide" title="Delete"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button><span class="sticky-note-body" contenteditable="true" style="color: ${theme.text}; font-family: ${fontFamily};"></span>`;
+        sticky.innerHTML = sanitizeNotebookHtml(`<span class="sticky-note-tape" style="background-color: ${theme.shadow};"></span><button class="sticky-delete-btn scratchpad-print-hide" title="Delete"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button><span class="sticky-note-body" contenteditable="true" style="color: ${theme.text}; font-family: ${fontFamily};"></span>`);
 
         // Attach delete button listener directly (clicks inside contenteditable=false spans don't bubble)
         const setupDelete = () => {
@@ -877,6 +896,7 @@ export default function NotebookScratchpad() {
             const dataStr = getScrapbookFromUrl();
             if (dataStr) {
                 try {
+                    if (dataStr.length > 8000000) throw new Error('Shared notebook exceeds size limit');
                     const base64UrlSafe = dataStr.replace(/-/g, '+').replace(/_/g, '/');
                     const binary = atob(base64UrlSafe);
                     const bytes = new Uint8Array(binary.length);
@@ -884,7 +904,7 @@ export default function NotebookScratchpad() {
                         bytes[i] = binary.charCodeAt(i);
                     }
                     const jsonStr = new TextDecoder().decode(bytes);
-                    const decoded = JSON.parse(jsonStr);
+                    const decoded = parseSharedNotebook(jsonStr);
                     if (decoded && decoded.pages) {
                         setIsViewerMode(true);
                         setPages(decoded.pages);
@@ -1121,7 +1141,7 @@ export default function NotebookScratchpad() {
         inlineRef.current = el;
         if (el) {
             if (!editorMatchesContent(el, content)) {
-                el.innerHTML = content;
+                el.innerHTML = sanitizeNotebookHtml(content);
             }
             if (findText) {
                 highlightSearchQuery(el, findText);
@@ -1133,7 +1153,7 @@ export default function NotebookScratchpad() {
         modalRef.current = el;
         if (el) {
             if (!editorMatchesContent(el, content)) {
-                el.innerHTML = content;
+                el.innerHTML = sanitizeNotebookHtml(content);
             }
             if (findText) {
                 highlightSearchQuery(el, findText);
@@ -1144,10 +1164,10 @@ export default function NotebookScratchpad() {
     // Sync innerHTML to refs when content updates from external events
     useEffect(() => {
         if (inlineRef.current && !editorMatchesContent(inlineRef.current, content)) {
-            inlineRef.current.innerHTML = content;
+            inlineRef.current.innerHTML = sanitizeNotebookHtml(content);
         }
         if (modalRef.current && !editorMatchesContent(modalRef.current, content)) {
-            modalRef.current.innerHTML = content;
+            modalRef.current.innerHTML = sanitizeNotebookHtml(content);
         }
     }, [content, isExpanded, spellcheck, autoCapitalize]);
 
@@ -1293,7 +1313,7 @@ export default function NotebookScratchpad() {
 
     const handleCopy = () => {
         const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = content;
+        tempDiv.innerHTML = sanitizeNotebookHtml(content);
         const plainText = tempDiv.innerText || tempDiv.textContent || '';
         navigator.clipboard.writeText(plainText);
         setCopied(true);
@@ -1324,7 +1344,8 @@ export default function NotebookScratchpad() {
             // backColor via execCommand is unreliable; wrap selection in a span
             applyHighlightColor(value);
         } else {
-            document.execCommand(command, false, value);
+            if (command === 'createLink' && (typeof value !== 'string' || !/^(https?:\/\/|mailto:)/i.test(value.trim()))) return;
+            document.execCommand(command, false, command === 'insertHTML' ? sanitizeNotebookHtml(value) : value);
         }
         const activeRef = isExpanded ? modalRef : inlineRef;
         if (activeRef.current) {
@@ -1528,11 +1549,27 @@ export default function NotebookScratchpad() {
                 e.preventDefault();
             }
         }
+        if (!e.defaultPrevented) {
+            const html = e.clipboardData?.getData('text/html');
+            if (html) {
+                e.preventDefault();
+                document.execCommand('insertHTML', false, sanitizeNotebookHtml(html));
+                handleInput({ currentTarget: e.currentTarget });
+            }
+        }
     };
 
     const handleDrop = (e) => {
         const files = e.dataTransfer?.files;
-        if (!files || files.length === 0) return;
+        if (!files || files.length === 0) {
+            const html = e.dataTransfer?.getData('text/html');
+            if (html) {
+                e.preventDefault();
+                document.execCommand('insertHTML', false, sanitizeNotebookHtml(html));
+                handleInput({ currentTarget: e.currentTarget });
+            }
+            return;
+        }
 
         for (let i = 0; i < files.length; i++) {
             if (files[i].type.indexOf('image') !== -1) {
@@ -1600,7 +1637,7 @@ export default function NotebookScratchpad() {
 
     const handleDownload = () => {
         const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = content;
+        tempDiv.innerHTML = sanitizeNotebookHtml(content);
         const plainText = tempDiv.innerText || tempDiv.textContent || '';
         const blob = new Blob([plainText], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
@@ -1825,7 +1862,7 @@ export default function NotebookScratchpad() {
         const anchor = e.target.closest('a');
         if (anchor) {
             e.preventDefault();
-            window.open(anchor.href, '_blank');
+            window.open(anchor.href, '_blank', 'noopener,noreferrer');
             return;
         }
 
@@ -2114,7 +2151,7 @@ export default function NotebookScratchpad() {
 
     const getStats = (htmlContent) => {
         const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = htmlContent;
+        tempDiv.innerHTML = sanitizeNotebookHtml(htmlContent);
         const text = tempDiv.innerText || tempDiv.textContent || '';
         const charCount = text.length;
         const words = text.trim().split(/\s+/).filter(Boolean);
@@ -2933,12 +2970,15 @@ export default function NotebookScratchpad() {
                     ref={setInlineRef}
                     contentEditable={!isReadOnlyMode}
                     onInput={handleInput}
+                    onPaste={handlePaste}
+                    onDrop={handleDrop}
                     onKeyDown={handleKeyDown}
                     onKeyUp={handleKeyUp}
                     onClick={handleEditorClick}
                     onFocus={handleEditorFocus}
                     placeholder="Jot down quick study notes, links, or clips..."
                     className={`scratchpad-editor ${paperStyle}`}
+                    data-adaptive-paper={paperColor.startsWith('var') || undefined}
                     spellCheck={spellcheck}
                     autoCapitalize={autoCapitalize ? 'sentences' : 'none'}
                     key={`${spellcheck}-${autoCapitalize}`}
@@ -4860,6 +4900,7 @@ export default function NotebookScratchpad() {
                             onFocus={handleEditorFocus}
                             placeholder="Write your thoughts, paste codes, or draft ideas..."
                             className={`scratchpad-editor ${paperStyle}`}
+                    data-adaptive-paper={paperColor.startsWith('var') || undefined}
                             spellCheck={spellcheck}
                             autoCapitalize={autoCapitalize ? 'sentences' : 'none'}
                             key={`${spellcheck}-${autoCapitalize}`}

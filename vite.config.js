@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      '/api/world-briefing/world': { target: 'https://feeds.bbci.co.uk', changeOrigin: true, secure: true, rewrite: () => '/news/world/rss.xml' },
+      '/api/world-briefing/economy': { target: 'https://feeds.bbci.co.uk', changeOrigin: true, secure: true, rewrite: () => '/news/business/rss.xml' },
       '/api': {
         target: 'http://127.0.0.1:3001',
         changeOrigin: true,

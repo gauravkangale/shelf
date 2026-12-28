@@ -94,3 +94,12 @@ test('malformed saved customization or unavailable storage uses default colors',
     assert.equal(properties.get('--bg-color'), result.background);
   }
 });
+
+test('dark foreground colors are readable across every palette and custom extremes', async t => {
+  const { readableDarkColor } = await import('../src/utils/themePresets.js');
+  const props=fixture(t);
+  const luminance=hex=>{const [r,g,b]=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(c=>c<=0.04045?c/12.92:((c+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};
+  const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
+  for(const preset of THEME_LIST){applyTheme(preset.key,'soft');for(const role of ['accent','forest','rust','brass','danger','success'])assert.ok(contrast(props.get('--shelf-dark-'+role),'#30343b')>=5,`${preset.key} ${role}`);assert.ok(contrast(props.get('--shelf-dark-text'),'#30343b')>=4.5);}
+  for(const color of ['#000000','#ffffff','#111111','#ff0000','#0000ff','#010203'])assert.ok(contrast(readableDarkColor(color),'#30343b')>=5);
+});

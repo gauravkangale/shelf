@@ -460,31 +460,19 @@ export default function Header({
     }
     setSelectedIndex(-1);
     clearTimeout(searchTimeoutRef.current);
-    searchTimeoutRef.current = setTimeout(() => {
-      // Use JSONP approach to call Google suggestions directly from the browser
-      // This avoids needing a backend proxy and works on deployed sites
-      const callbackName = `_gsugg_${Date.now()}`;
-      const script = document.createElement('script');
-      script.src = `https://suggestqueries.google.com/complete/search?client=chrome&q=${encodeURIComponent(searchQuery.trim())}&callback=${callbackName}`;
-
-      window[callbackName] = (data) => {
-        try {
-          if (data && data[1]) {
-            setSuggestions(data[1].slice(0, 5));
-            setShowSuggestions(true);
-          }
-        } catch { /* Ignore a malformed suggestion response; always remove the callback below. */ }
-        delete window[callbackName];
-        if (script.parentNode) script.parentNode.removeChild(script);
-      };
-
-      script.onerror = () => {
-        delete window[callbackName];
-        if (script.parentNode) script.parentNode.removeChild(script);
-      };
-
-      document.head.appendChild(script);
-    }, 200);
+    const controller = new AbortController();
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/suggest?q=${encodeURIComponent(searchQuery.trim().slice(0, 200))}`, { signal: controller.signal, credentials: 'omit' });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted && Array.isArray(data?.[1])) {
+          setSuggestions(data[1].filter(item => typeof item === 'string').slice(0, 5));
+          setShowSuggestions(true);
+        }
+      } catch { /* A failed suggestion request must never block search. */ }
+    }, 250);
+    return () => { clearTimeout(searchTimeoutRef.current); controller.abort(); };
   }, [searchQuery, searchEngine]);
 
   const fetchNotifications = useCallback(async () => {

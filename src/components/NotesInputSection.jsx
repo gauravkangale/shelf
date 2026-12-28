@@ -111,7 +111,7 @@ export default function NotesInputSection({ selectedDate }) {
                   position: 'relative',
                   cursor: 'grab',
                   transition: 'all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)',
-                  opacity: note.completed ? 0.5 : 1,
+                  opacity: note.completed ? 'var(--shelf-note-completed-opacity, .5)' : 1,
                   transform: note.completed ? 'none' : `rotate(${rotation})`,
                   userSelect: 'none',
                   marginTop: '8px',
@@ -148,7 +148,7 @@ export default function NotesInputSection({ selectedDate }) {
                     <svg key={i} width="10" height="14" viewBox="0 0 12 18" fill="none" style={{ filter: 'drop-shadow(0px 0.5px 0.5px rgba(0,0,0,0.15))' }}>
                       <path
                         d="M 2 16 C 1 8, 2.5 1.5, 6 1.5 C 9.5 1.5, 11 8, 10 16"
-                        stroke="#ffd64f"
+                        stroke="var(--shelf-note-ring, #ffd64f)"
                         strokeWidth="2.4"
                         strokeLinecap="round"
                       />
@@ -162,7 +162,7 @@ export default function NotesInputSection({ selectedDate }) {
                   height: '100%',
                   minHeight: '65px',
                   padding: '14px 10px 10px 10px',
-                  background: note.completed ? '#eae8e0' : '#fefbf2',
+                  background: note.completed ? 'var(--shelf-note-paper-completed, #eae8e0)' : 'var(--shelf-note-paper, #fefbf2)',
                   border: 'none',
                   borderRadius: '2px',
                   filter: note.completed ? 'none' : 'url(#torn-paper-edge) drop-shadow(2px 3px 5px rgba(0,0,0,0.06))',
@@ -176,7 +176,7 @@ export default function NotesInputSection({ selectedDate }) {
                       fontSize: '14px',
                       fontFamily: "'Caveat', cursive",
                       fontWeight: '700',
-                      color: note.completed ? '#8a826f' : '#2d241e',
+                      color: note.completed ? 'var(--shelf-note-ink-completed, #8a826f)' : 'var(--shelf-note-ink, #2d241e)',
                       textDecoration: note.completed ? 'line-through' : 'none',
                       lineHeight: '1.3',
                       textAlign: 'center',

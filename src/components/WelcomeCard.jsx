@@ -315,17 +315,18 @@ export default function WelcomeCard({ activeProfileName, setActiveTab }) {
 
             {showUploadMenu && (
               <div
+                className="shelf-resource-menu"
                 style={{
                   position: "absolute",
                   top: "110%",
                   left: 0,
-                  background: "rgba(255,255,255,0.9)",
+                  background: "var(--shelf-resource-menu-bg, rgba(255,255,255,0.9))",
                   backdropFilter: "blur(10px)",
                   WebkitBackdropFilter: "blur(10px)",
-                  border: "1px solid rgba(0,0,0,0.08)",
+                  border: "1px solid var(--shelf-resource-menu-border, rgba(0,0,0,0.08))",
                   borderRadius: "14px",
                   padding: "8px",
-                  boxShadow: "0 12px 30px rgba(0,0,0,0.12)",
+                  boxShadow: "var(--shelf-resource-menu-shadow, 0 12px 30px rgba(0,0,0,0.12))",
                   display: "flex",
                   flexDirection: "column",
                   gap: "6px",

@@ -1,10 +1,13 @@
 import React from 'react';
-import { Pencil, CircleX } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { Pencil, CircleX, Sun, Moon, Monitor, Palette, Check } from 'lucide-react';
 import ProfileSwitcher from './ProfileSwitcher';
+import AccountIdentity from './AccountIdentity';
 import CalendarTimeline from './CalendarTimeline';
 import FriendsList from './FriendsList';
 import NotesListSection from './NotesListSection';
 import { useAlert } from '../context/useAlert';
+import { applyTheme, DEFAULT_THEME_KEY, THEME_LIST } from '../utils/themePresets';
 
 export default function RightSidebar({
   activeProfile,
@@ -35,6 +38,56 @@ export default function RightSidebar({
   handleCompleteLogout
 }) {
   const { cConfirm } = useAlert();
+  const [displayMode, setDisplayMode] = React.useState(() => localStorage.getItem("shelf_theme_mode") || "light");
+  const [paletteKey, setPaletteKey] = React.useState(() => localStorage.getItem("shelf_theme_key") || DEFAULT_THEME_KEY);
+  const [paletteOpen, setPaletteOpen] = React.useState(false);
+
+  const transitionActive = React.useRef(false);
+  const modeNames = { dark: "Dark", light: "Light", auto: "System" };
+  const nextMode = { dark: "light", light: "auto", auto: "dark" }[displayMode] || "light";
+
+  const toggleDisplayMode = (event) => {
+    if (transitionActive.current) return;
+    const change = () => {
+      document.documentElement.dataset.theme = nextMode;
+      localStorage.setItem("shelf_theme_mode", nextMode);
+      setDisplayMode(nextMode);
+    };
+    const preferredDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const isDark = (mode) => mode === "dark" || (mode === "auto" && preferredDark);
+    if (isDark(displayMode) === isDark(nextMode) || !document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      change();
+      return;
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = bounds.left + bounds.width / 2;
+    const y = bounds.top + bounds.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const root = document.documentElement;
+    transitionActive.current = true;
+    root.classList.add("shelf-theme-transition");
+    const transition = document.startViewTransition(() => flushSync(change));
+    transition.ready.then(() => {
+      root.animate(
+        { clipPath: [`circle(${radius}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`] },
+        { duration: 360, easing: "cubic-bezier(.25,.8,.25,1)", fill: "both", pseudoElement: "::view-transition-old(root)" }
+      );
+    }).catch(() => {});
+    transition.finished.catch(() => {}).finally(() => {
+      root.classList.remove("shelf-theme-transition");
+      transitionActive.current = false;
+    });
+  };
+  const changePalette = (key) => {
+    if (key !== paletteKey) {
+      localStorage.setItem("shelf_theme_key", key);
+      localStorage.removeItem("shelf_theme_overrides");
+      applyTheme(key, localStorage.getItem("shelf_text_tone") || "standard", {});
+      setPaletteKey(key);
+    }
+    setPaletteOpen(false);
+  };
+
   const DEFAULT_BOOK = {
     title: 'The Divine Segregation',
     currentPage: '163',
@@ -185,6 +238,27 @@ export default function RightSidebar({
     <aside className="info-sidebar">
       {/* 1. Profile Area */}
       <div className="profile-area">
+        <div className="profile-appearance" onKeyDown={(e) => { if (e.key === "Escape") setPaletteOpen(false); }}>
+          <button className="profile-nova-switch" type="button"
+            aria-label={`Display mode: ${modeNames[displayMode] || "Light"}. Switch to ${modeNames[nextMode]}`}
+            title={`Current: ${modeNames[displayMode] || "Light"} · Click for ${modeNames[nextMode]}`} onClick={toggleDisplayMode}>
+            <span key={displayMode} className="profile-nova-knob" aria-hidden="true">
+              {displayMode === "dark" ? <Moon size={14} /> : displayMode === "auto" ? <Monitor size={14} /> : <Sun size={14} />}
+            </span>
+          </button>
+          <button className="profile-appearance-button" type="button" aria-label="Change color theme" aria-expanded={paletteOpen}
+            title="Change color theme" onClick={() => setPaletteOpen(open => !open)}>
+            <Palette size={18} />
+          </button>
+          {paletteOpen && <div className="profile-theme-picker" aria-label="Color themes">
+            {THEME_LIST.map(theme => <button key={theme.key} type="button" className="profile-theme-option" aria-pressed={paletteKey === theme.key}
+              onClick={() => changePalette(theme.key)} title={theme.name}>
+              <span className="profile-theme-swatch" style={{ background: theme.background, borderColor: theme.accentColor }} />
+              <span>{theme.name}</span>
+              {paletteKey === theme.key && <Check size={14} />}
+            </button>)}
+          </div>}
+        </div>
         <button
           className="clear-data-icon"
           style={{ width: '28px', height: '28px', cursor: 'pointer', background: 'var(--option-bg)', border: 'none', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}
@@ -200,21 +274,10 @@ export default function RightSidebar({
             strokeWidth={3}
           />
         </button>
-        <div
-          className="user-profile"
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsProfileDropdownOpen(!isProfileDropdownOpen);
-          }}
-        >
-          <img
-            src={activeProfile.avatar || activeProfile.avatar_url || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80"}
-            className="avatar"
-            alt={activeProfile.name}
-            onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80"; }}
-          />
-          <span className="username">{activeProfile.name}</span>
-        </div>
+        <button type="button" className="user-profile shelf-profile-trigger" aria-label="Account profile" aria-expanded={isProfileDropdownOpen}
+          onClick={event=>{event.stopPropagation();setIsProfileDropdownOpen(open=>!open);}}>
+          <AccountIdentity profile={activeProfile} compact/>
+        </button>
 
         {notification && (
           <div style={{

@@ -46,6 +46,34 @@ function createAuthLimiter({ accountLimit, ipLimit, windowMs, maxKeys = 20000, n
   };
 }
 
+// Bounded fixed-window limiter for API traffic, keyed only by trusted identity.
+function createRequestLimiter({ limit, windowMs, keyOf, maxKeys = 20000, now = Date.now }) {
+  const entries = new Map();
+  return (req, res, next) => {
+    const key = keyOf(req);
+    if (!key) return next();
+    const time = now();
+    let bucket = entries.get(key);
+    if (!bucket || bucket.until <= time) {
+      if (entries.size >= maxKeys) {
+        for (const [id, value] of entries) if (value.until <= time) entries.delete(id);
+      }
+      if (!entries.has(key) && entries.size >= maxKeys) {
+        res.set('Retry-After', String(Math.ceil(windowMs / 1000)));
+        return res.status(429).json({ error: 'Too many requests. Try again later.' });
+      }
+      bucket = { count: 0, until: time + windowMs };
+      entries.set(key, bucket);
+    }
+    if (bucket.count >= limit) {
+      res.set('Retry-After', String(Math.max(1, Math.ceil((bucket.until - time) / 1000))));
+      return res.status(429).json({ error: 'Too many requests. Try again later.' });
+    }
+    bucket.count++;
+    return next();
+  };
+}
+
 function validateBook(input) {
   if (!input || typeof input.title !== 'string' || !input.title.trim() || input.title.length > 500) return null;
   const number = value => (typeof value === 'number' || typeof value === 'string' && /^\d+$/.test(value.trim())) ? Number(value) : NaN;
@@ -118,4 +146,4 @@ function createUserStorage(directory) {
   };
 }
 
-module.exports = { normalizeEmail, validPassword, validOtp, validUsername, temporaryUsername, otpDigest, createAuthLimiter, validateBook, validNote, atomicJson, createUserStorage, uuid };
+module.exports = { normalizeEmail, validPassword, validOtp, validUsername, temporaryUsername, otpDigest, createAuthLimiter, createRequestLimiter, validateBook, validNote, atomicJson, createUserStorage, uuid };

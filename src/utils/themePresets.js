@@ -1,3 +1,20 @@
+// Keep palette hues on dark backgrounds while guaranteeing readable contrast.
+function luminance(hex) {
+  const channels = hex.slice(1).match(/.{2}/g).map(value => parseInt(value,16)/255);
+  const linear = channels.map(value => value <= .04045 ? value/12.92 : ((value+.055)/1.055)**2.4);
+  return .2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+}
+export function readableDarkColor(hex) {
+  const value=/^#[0-9a-f]{6}$/i.test(hex)?hex:'#b2b5bd';
+  const channels=value.slice(1).match(/.{2}/g).map(value=>parseInt(value,16));
+  const background=luminance('#30343b');
+  for(let blend=0;blend<=100;blend+=2){
+    const color='#'+channels.map(channel=>Math.round(channel+(255-channel)*blend/100).toString(16).padStart(2,'0')).join('');
+    if((luminance(color)+.05)/(background+.05)>=5)return color;
+  }
+  return '#ffffff';
+}
+
 const COLOR_ROLES = {
   background: { label: 'Page Background', cssVar: '--bg-color' },
   sidebar: { label: 'Left Sidebar', cssVar: '--sidebar-bg' },
@@ -400,6 +417,14 @@ export const applyTheme = (themeKey, textTone = 'standard', overrides = getSaved
   if (textTone === 'strong') primaryText = theme.ink;
 
   root.style.setProperty('--text-primary', primaryText);
+  root.style.setProperty('--shelf-dark-text', textTone === 'soft' ? '#c6c9d0' : textTone === 'strong' ? '#ffffff' : '#f1f2f4');
+  root.style.setProperty('--shelf-dark-accent', readableDarkColor(theme.accentColor));
+  root.style.setProperty('--shelf-dark-forest', readableDarkColor(theme.forest));
+  root.style.setProperty('--shelf-dark-rust', readableDarkColor(theme.rust));
+  root.style.setProperty('--shelf-dark-brass', readableDarkColor(theme.brass));
+  root.style.setProperty('--shelf-dark-danger', readableDarkColor(theme.danger));
+  root.style.setProperty('--shelf-dark-success', readableDarkColor(theme.success));
+  root.style.setProperty('--shelf-theme-accent', theme.accentColor);
   root.style.setProperty('--forest-deep', theme.forest);
   root.style.setProperty('--serif', 'var(--font-serif)');
   root.style.setProperty('--sans', 'var(--font-sans)');
