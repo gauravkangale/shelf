@@ -9,7 +9,7 @@
 <p><strong>Browser Workspace</strong> — <em>A quiet home for books, bookmarks, notes, and focused reading sessions</em></p>
 
 <p>
-  <a href="https://shelf-books.web.app/#home"><img src="https://img.shields.io/badge/LIVE_DEMO_%E2%86%97-111111?style=flat-square" alt="Live Demo" /></a>
+  <a href="https://shelf.grvua.me/"><img src="https://img.shields.io/badge/LIVE_DEMO_%E2%86%97-111111?style=flat-square" alt="Live Demo" /></a>
   <a href="#03-architecture"><img src="https://img.shields.io/badge/ARCHITECTURE_%E2%86%93-F4F4F5?style=flat-square&logoColor=111111" alt="Architecture" /></a>
   <a href="#04-installation"><img src="https://img.shields.io/badge/QUICK_START_%E2%86%93-F4F4F5?style=flat-square&logoColor=111111" alt="Quick Start" /></a>
   <a href="https://github.com/gauravkangale/shelf"><img src="https://img.shields.io/badge/GITHUB-@GAURAVKANGALE-111111?style=flat-square&logo=github&logoColor=white" alt="GitHub" /></a>

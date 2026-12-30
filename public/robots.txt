@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://shelf-books.web.app/sitemap.xml
+Sitemap: https://shelf.grvua.me/sitemap.xml

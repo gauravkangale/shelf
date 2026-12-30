@@ -86,7 +86,7 @@ export const INITIAL_SHORTCUTS = [
     title: 'Bookmarks',
     subtitle: 'Shelf Books',
     author: 'Me',
-    url: 'https://shelf-books.web.app/#bookmarks',
+    url: 'https://shelf.grvua.me/#bookmarks',
     coverImage: '/3.jpeg',
     shortcutKey: 'B'
   },
